@@ -1,0 +1,15 @@
+# Python virtual environments
+.venv/
+.venv-314/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local environment variables
+.env
+.env.*
+!.env.example
+
+# Local SQLite database and runtime files
+backend/database/data/
