@@ -8,35 +8,73 @@ DB_PATH = Path(__file__).resolve().parent / "data" / "zyravex.sqlite3"
 def initialize_database() -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    with closing(sqlite3.connect(DB_PATH)) as connection:
-        connection.execute("PRAGMA foreign_keys = ON")
-        connection.executescript("""
-            BEGIN;
+    with closing(sqlite3.connect(DB_PATH)) as db:
+        db.execute("PRAGMA foreign_keys = ON")
 
-            CREATE TABLE IF NOT EXISTS organizations (
-                id INTEGER PRIMARY KEY,
-                name TEXT NOT NULL UNIQUE,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
+        with db:
+            db.execute("BEGIN IMMEDIATE")
 
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY,
-                email TEXT NOT NULL COLLATE NOCASE UNIQUE,
-                password_hash TEXT NOT NULL,
-                role TEXT NOT NULL CHECK (role IN ('superadmin', 'operator')),
-                organization_id INTEGER REFERENCES organizations(id),
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                CHECK (
-                    (role = 'superadmin' AND organization_id IS NULL)
-                    OR
-                    (role = 'operator' AND organization_id IS NOT NULL)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS organizations (
+                    id INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 )
-            );
+            """)
 
-            COMMIT;
-        """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY,
+                    email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    mobile TEXT,
+                    password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK (role IN ('superadmin', 'operator')),
+                    organization_id INTEGER REFERENCES organizations(id),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    CHECK (
+                        (role = 'superadmin' AND organization_id IS NULL)
+                        OR
+                        (role = 'operator' AND organization_id IS NOT NULL)
+                    )
+                )
+            """)
 
-        tables = connection.execute("""
+            columns = {
+                row[1] for row in db.execute("PRAGMA table_info(users)")
+            }
+            if "mobile" not in columns:
+                db.execute("ALTER TABLE users ADD COLUMN mobile TEXT")
+
+            db.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS users_mobile_unique
+                ON users (mobile)
+            """)
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS devices (
+                    id INTEGER PRIMARY KEY,
+                    organization_id INTEGER NOT NULL REFERENCES organizations(id),
+                    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+                    device_type TEXT NOT NULL CHECK (
+                        device_type IN ('camera', 'webcam', 'mobile')
+                    ),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (organization_id, name)
+                )
+            """)
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS models (
+                    id INTEGER PRIMARY KEY,
+                    organization_id INTEGER NOT NULL REFERENCES organizations(id),
+                    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+                    version TEXT NOT NULL CHECK (length(trim(version)) > 0),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (organization_id, name, version)
+                )
+            """)
+
+        tables = db.execute("""
             SELECT name
             FROM sqlite_schema
             WHERE type = 'table'
