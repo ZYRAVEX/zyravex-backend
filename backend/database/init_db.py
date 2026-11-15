@@ -1,6 +1,6 @@
+import sqlite3
 from contextlib import closing
 from pathlib import Path
-import sqlite3
 
 DB_PATH = Path(__file__).resolve().parent / "data" / "zyravex.sqlite3"
 
@@ -28,7 +28,9 @@ def initialize_database() -> None:
                     email TEXT NOT NULL COLLATE NOCASE UNIQUE,
                     mobile TEXT,
                     password_hash TEXT NOT NULL,
-                    role TEXT NOT NULL CHECK (role IN ('superadmin', 'operator')),
+                    role TEXT NOT NULL CHECK (
+                        role IN ('superadmin', 'operator')
+                    ),
                     organization_id INTEGER REFERENCES organizations(id),
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     CHECK (
@@ -39,10 +41,10 @@ def initialize_database() -> None:
                 )
             """)
 
-            columns = {
+            user_columns = {
                 row[1] for row in db.execute("PRAGMA table_info(users)")
             }
-            if "mobile" not in columns:
+            if "mobile" not in user_columns:
                 db.execute("ALTER TABLE users ADD COLUMN mobile TEXT")
 
             db.execute("""
@@ -73,10 +75,12 @@ def initialize_database() -> None:
                     UNIQUE (organization_id, name, version)
                 )
             """)
+
             db.execute("""
                 CREATE TABLE IF NOT EXISTS sessions (
                     token_hash TEXT PRIMARY KEY NOT NULL,
-                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL
+                        REFERENCES users(id) ON DELETE CASCADE,
                     expires_at INTEGER NOT NULL
                 )
             """)
