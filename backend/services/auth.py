@@ -1,10 +1,9 @@
+import sqlite3
 from contextlib import closing
 from hashlib import sha256
-from secrets import token_urlsafe
-import sqlite3
-from time import time
 from os import getenv
-
+from secrets import token_urlsafe
+from time import time
 
 from backend.database.init_db import DB_PATH
 from backend.services.create_superadmin import (
@@ -44,12 +43,12 @@ def login(identifier: str, password: str) -> str | None:
             (email, mobile),
         ).fetchone()
 
-        password_hash = user[1] if user else DUMMY_PASSWORD_HASH
+        password_hash = user[1] if user is not None else DUMMY_PASSWORD_HASH
         if not verify_password(password, password_hash) or user is None:
             return None
 
         token = token_urlsafe(32)
-        token_hash = sha256(token.encode("ascii")).hexdigest()
+        token_hash = sha256(token.encode("utf-8")).hexdigest()
         now = int(time())
         expires_at = None if SESSION_LIFETIME is None else now + SESSION_LIFETIME
 
@@ -60,9 +59,12 @@ def login(identifier: str, password: str) -> str | None:
                 INSERT INTO sessions (token_hash, user_id, expires_at)
                 VALUES (?, ?, ?)
                 """,
-                (token_hash, user[0], now + SESSION_LIFETIME),
-
+                (token_hash, user[0], expires_at),
             )
+
+    return token
+
+
 def get_session_user(token: str) -> dict | None:
     token_hash = sha256(token.encode("utf-8")).hexdigest()
 
@@ -87,6 +89,7 @@ def revoke_session(token: str) -> None:
 
     with closing(sqlite3.connect(DB_PATH.as_uri() + "?mode=rw", uri=True)) as db:
         with db:
-            db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
-
-    return token
+            db.execute(
+                "DELETE FROM sessions WHERE token_hash = ?",
+                (token_hash,),
+            )
