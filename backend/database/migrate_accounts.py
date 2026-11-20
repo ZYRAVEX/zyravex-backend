@@ -1,12 +1,14 @@
-from contextlib import closing
 import sqlite3
+from contextlib import closing
 
 from backend.database.init_db import DB_PATH
 
 
 def migrate_accounts() -> None:
-    with closing(sqlite3.connect(DB_PATH.as_uri() + "?mode=rw", uri=True)) as db:
-        # Rebuild the tables while preserving references to their existing IDs.
+    uri = DB_PATH.as_uri() + "?mode=rw"
+
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        # Rebuild the tables while preserving references to existing IDs.
         db.execute("PRAGMA foreign_keys = OFF")
 
         with db:
@@ -59,12 +61,16 @@ def migrate_accounts() -> None:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
                     UNIQUE (id, account_scope),
-                    FOREIGN KEY (role, account_scope) REFERENCES roles(name, scope),
+                    FOREIGN KEY (role, account_scope)
+                        REFERENCES roles(name, scope),
 
                     CHECK (
                         (account_scope = 'organization' AND organization_id IS NOT NULL)
                         OR
-                        (account_scope IN ('platform', 'personal') AND organization_id IS NULL)
+                        (
+                            account_scope IN ('platform', 'personal')
+                            AND organization_id IS NULL
+                        )
                     )
                 )
             """)
@@ -123,17 +129,6 @@ def migrate_accounts() -> None:
 
             db.execute("""
                 CREATE UNIQUE INDEX users_mobile_unique ON users (mobile)
-            """)
-
-            db.execute("""
-                CREATE TABLE identity_verifications (
-                    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-                    proof_type TEXT NOT NULL CHECK (proof_type IN ('pan', 'aadhaar')),
-                    status TEXT NOT NULL DEFAULT 'pending' CHECK (
-                        status IN ('pending', 'verified', 'rejected')
-                    ),
-                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-                )
             """)
 
             violations = db.execute("PRAGMA foreign_key_check").fetchall()

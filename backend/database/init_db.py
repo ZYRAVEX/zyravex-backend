@@ -21,6 +21,14 @@ def initialize_database() -> None:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS password_setup_tokens (
+                    user_id INTEGER PRIMARY KEY
+                        REFERENCES users(id) ON DELETE CASCADE,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    expires_at INTEGER NOT NULL
+                )
+            """)
 
             db.execute("""
                 CREATE TABLE IF NOT EXISTS users (
