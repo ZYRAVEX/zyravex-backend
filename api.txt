@@ -1,0 +1,15 @@
+POST /auth/login
+POST /auth/logout
+GET /auth/me
+POST /consumers/register
+GET /health
+POST /organization-admins
+POST /organizations
+GET /password-setup/id={user_id}/{mobile}
+POST /password-setup/id={user_id}/{mobile}
+POST /password-setup/request/{mobile}
+GET /reset-password
+POST /reset-password
+GET /reset-password/{code}
+POST /reset-password/{code}
+POST /roles

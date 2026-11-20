@@ -4,11 +4,19 @@ from backend.api.auth import router as auth_router
 from backend.api.roles import router as roles_router
 from backend.api.onboarding import router as onboarding_router
 from backend.api.password_reset import router as password_reset_router
+from contextlib import asynccontextmanager
+from backend.api_inventory import update_api_inventory
 
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    update_api_inventory(app)
+    yield
 
-app = FastAPI(title="Zyravex API")
+
+app = FastAPI(title="Zyravex API", lifespan=lifespan)
+
 app.include_router(auth_router)
 app.include_router(roles_router)
 app.include_router(onboarding_router)
