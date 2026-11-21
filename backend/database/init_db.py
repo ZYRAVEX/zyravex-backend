@@ -108,6 +108,51 @@ def initialize_database() -> None:
                     expires_at INTEGER NOT NULL
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS support_tickets (
+                    id INTEGER PRIMARY KEY,
+                    requester_id INTEGER NOT NULL REFERENCES users(id),
+                    subject TEXT NOT NULL CHECK (
+                        length(trim(subject)) BETWEEN 1 AND 150
+                    ),
+                    category TEXT NOT NULL CHECK (
+                        category IN ('complaint', 'technical_help', 'general_query')
+                    ),
+                    status TEXT NOT NULL DEFAULT 'open' CHECK (
+                        status IN ('open', 'waiting_for_user', 'resolved')
+                    ),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS support_messages (
+                    id INTEGER PRIMARY KEY,
+                    ticket_id INTEGER NOT NULL
+                        REFERENCES support_tickets(id) ON DELETE CASCADE,
+                    sender_id INTEGER NOT NULL REFERENCES users(id),
+                    message TEXT NOT NULL CHECK (
+                        length(trim(message)) BETWEEN 1 AND 4000
+                    ),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS support_tickets_requester_idx
+                ON support_tickets (requester_id, id)
+            """)
+
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS support_messages_ticket_idx
+                ON support_messages (ticket_id, id)
+            """)
+            db.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS support_one_unresolved_ticket_idx
+                ON support_tickets (requester_id)
+                WHERE status IN ('open', 'waiting_for_user')
+            """)
 
         tables = db.execute("""
             SELECT name
