@@ -13,6 +13,11 @@ POST /reset-password
 GET /reset-password/{code}
 POST /reset-password/{code}
 POST /roles
+GET /support/capabilities
+GET /support/roles
+POST /support/roles
+DELETE /support/roles/{role_id}/members/{user_id}
+PUT /support/roles/{role_id}/members/{user_id}
 GET /support/tickets
 POST /support/tickets
 GET /support/tickets/{ticket_id}

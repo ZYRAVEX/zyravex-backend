@@ -17,6 +17,7 @@ from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.auth import current_user
+from backend.api.roles import require_superadmin
 from backend.database.init_db import DB_PATH
 
 router = APIRouter(prefix="/support", tags=["Support"])
@@ -29,6 +30,25 @@ SignedInUser = Annotated[dict, Depends(current_user)]
 MAX_SQLITE_INTEGER = 2**63 - 1
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
+
+# Run inside the first role creation transaction so existing databases need
+# no separate migration command.
+SUPPORT_ROLE_SCHEMA = (
+    """
+    CREATE TABLE IF NOT EXISTS support_roles (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS support_role_members (
+        role_id INTEGER NOT NULL REFERENCES support_roles(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY (role_id, user_id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS support_role_members_user ON support_role_members(user_id)",
+)
 
 TICKET_SELECT = """
     SELECT id, requester_id, subject, category, status,
@@ -95,6 +115,22 @@ class TicketReview(BaseModel):
     decision: Literal["approved", "rejected"]
 
 
+class SupportRoleCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    name: str = Field(min_length=1, max_length=80)
+
+
+class SupportRole(BaseModel):
+    id: int
+    name: str
+    member_ids: list[int] = Field(default_factory=list)
+
+
+class SupportCapabilities(BaseModel):
+    can_handle_support: bool
+
+
 def connect_db(*, read_only: bool = False) -> sqlite3.Connection:
     mode = "ro" if read_only else "rw"
     db = sqlite3.connect(f"{DB_PATH.as_uri()}?mode={mode}", uri=True)
@@ -103,14 +139,28 @@ def connect_db(*, read_only: bool = False) -> sqlite3.Connection:
     return db
 
 
-def can_handle_support(db: sqlite3.Connection, user: dict) -> bool:
+def support_roles_exist(db: sqlite3.Connection) -> bool:
     return db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'support_role_members'"
+    ).fetchone() is not None
+
+
+def can_handle_support(db: sqlite3.Connection, user: dict) -> bool:
+    base_permission = db.execute(
         """
         SELECT 1
-        FROM role_permissions
-        WHERE role_name = ? AND permission = 'support.handle'
+        FROM users AS account
+        JOIN role_permissions AS grant ON grant.role_name = account.role
+        WHERE account.id = ? AND grant.permission = 'support.handle'
         """,
-        (user["role"],),
+        (user["id"],),
+    ).fetchone()
+    if base_permission is not None:
+        return True
+
+    return support_roles_exist(db) and db.execute(
+        "SELECT 1 FROM support_role_members WHERE user_id = ? LIMIT 1",
+        (user["id"],),
     ).fetchone() is not None
 
 
@@ -185,6 +235,124 @@ def read_ticket_image(upload: UploadFile) -> tuple[str, bytes]:
         ) from exc
 
     return media_type, content
+
+
+@router.get("/capabilities", response_model=SupportCapabilities)
+def support_capabilities(response: Response, user: SignedInUser) -> SupportCapabilities:
+    with closing(connect_db(read_only=True)) as db, db:
+        db.execute("BEGIN")
+        allowed = can_handle_support(db, user)
+
+    response.headers["Cache-Control"] = "no-store"
+    return SupportCapabilities(can_handle_support=allowed)
+
+
+@router.get(
+    "/roles",
+    response_model=list[SupportRole],
+    dependencies=[Depends(require_superadmin)],
+)
+def list_support_roles(response: Response) -> list[SupportRole]:
+    response.headers["Cache-Control"] = "no-store"
+    with closing(connect_db(read_only=True)) as db, db:
+        db.execute("BEGIN")
+        if not support_roles_exist(db):
+            return []
+
+        roles = {
+            row["id"]: SupportRole(**dict(row))
+            for row in db.execute("SELECT id, name FROM support_roles ORDER BY name")
+        }
+        for row in db.execute(
+            "SELECT role_id, user_id FROM support_role_members ORDER BY role_id, user_id"
+        ):
+            roles[row["role_id"]].member_ids.append(row["user_id"])
+
+    return list(roles.values())
+
+
+@router.post(
+    "/roles",
+    response_model=SupportRole,
+    status_code=201,
+    dependencies=[Depends(require_superadmin)],
+)
+def create_support_role(body: SupportRoleCreate) -> SupportRole:
+    with closing(connect_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        for statement in SUPPORT_ROLE_SCHEMA:
+            db.execute(statement)
+
+        role = db.execute(
+            """
+            INSERT INTO support_roles (name)
+            VALUES (?)
+            ON CONFLICT (name) DO NOTHING
+            RETURNING id, name
+            """,
+            (body.name,),
+        ).fetchone()
+        if role is None:
+            raise HTTPException(status_code=409, detail="Support role already exists.")
+
+    return SupportRole(**dict(role))
+
+
+@router.put(
+    "/roles/{role_id}/members/{user_id}",
+    status_code=204,
+    dependencies=[Depends(require_superadmin)],
+)
+def add_support_role_member(role_id: int, user_id: int) -> Response:
+    with closing(connect_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        require_support_role(db, role_id)
+        if not 1 <= user_id <= MAX_SQLITE_INTEGER or db.execute(
+            "SELECT 1 FROM users WHERE id = ?", (user_id,)
+        ).fetchone() is None:
+            raise HTTPException(status_code=404, detail="User not found.")
+
+        db.execute(
+            """
+            INSERT INTO support_role_members (role_id, user_id)
+            VALUES (?, ?)
+            ON CONFLICT (role_id, user_id) DO NOTHING
+            """,
+            (role_id, user_id),
+        )
+
+    return Response(status_code=204)
+
+
+@router.delete(
+    "/roles/{role_id}/members/{user_id}",
+    status_code=204,
+    dependencies=[Depends(require_superadmin)],
+)
+def remove_support_role_member(role_id: int, user_id: int) -> Response:
+    if not 1 <= user_id <= MAX_SQLITE_INTEGER:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    with closing(connect_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        require_support_role(db, role_id)
+        db.execute(
+            "DELETE FROM support_role_members WHERE role_id = ? AND user_id = ?",
+            (role_id, user_id),
+        )
+
+    return Response(status_code=204)
+
+
+def require_support_role(db: sqlite3.Connection, role_id: int) -> None:
+    if (
+        not 1 <= role_id <= MAX_SQLITE_INTEGER
+        or not support_roles_exist(db)
+        or db.execute(
+            "SELECT 1 FROM support_roles WHERE id = ?", (role_id,)
+        ).fetchone() is None
+    ):
+        raise HTTPException(status_code=404, detail="Support role not found.")
 
 
 @router.post("/tickets", response_model=TicketCreated, status_code=201)
