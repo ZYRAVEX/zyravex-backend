@@ -1,0 +1,12 @@
+$kind: http-request
+description: ""
+url: http://127.0.0.1:8000/support/tickets/1/messages
+method: POST
+body:
+  type: json
+  content: '{"message": "Does the camera reconnect by itself?"}'
+auth:
+  type: bearer
+  credentials:
+    token: k9FFaVzUrxkK6_rZWf7e-jJ9MqYrEGZpyUby7zC8Rtc
+order: 4000

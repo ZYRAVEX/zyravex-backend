@@ -1,0 +1,28 @@
+$kind: http-request
+description: ""
+url: http://127.0.0.1:8000/support/tickets
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: subject
+      value: Camera keeps disconnecting
+      description: ""
+      disabled: false
+    - type: file
+      key: image
+      src:
+        - postman-cloud:///1f1e576a-2a5e-4a00-bc54-3dc69b0fa708
+      description: ""
+      disabled: false
+    - type: text
+      key: description
+      value: The live feed drops after a few minutes.
+      description: ""
+      disabled: false
+auth:
+  type: bearer
+  credentials:
+    token: 3RzyV4dy85NxMx00WUWuysbpbDIf2tsK6xYYtTzFNh0
+order: 5000

@@ -1,0 +1,12 @@
+$kind: http-request
+description: ""
+url: http://127.0.0.1:8000/support/tickets/1/messages
+method: POST
+body:
+  type: json
+  content: '{"message": "Yes, it reconnects after about a minute."}'
+auth:
+  type: bearer
+  credentials:
+    token: 3RzyV4dy85NxMx00WUWuysbpbDIf2tsK6xYYtTzFNh0
+order: 6000

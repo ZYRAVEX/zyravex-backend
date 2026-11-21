@@ -1,0 +1,16 @@
+$kind: http-request
+description: ""
+url: http://127.0.0.1:8000/support/tickets/1/review
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"decision\": \"approved\"\r
+
+    }"
+auth:
+  type: bearer
+  credentials:
+    token: k9FFaVzUrxkK6_rZWf7e-jJ9MqYrEGZpyUby7zC8Rtc
+order: 3000

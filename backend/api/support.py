@@ -1,8 +1,19 @@
 import sqlite3
 from contextlib import closing
+from io import BytesIO
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+)
+from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.auth import current_user
@@ -11,69 +22,423 @@ from backend.database.init_db import DB_PATH
 router = APIRouter(prefix="/support", tags=["Support"])
 
 TicketCategory = Literal["complaint", "technical_help", "general_query"]
+TicketStatus = Literal["open", "waiting_for_user", "resolved"]
+ReviewStatus = Literal["pending", "approved", "rejected"]
+SignedInUser = Annotated[dict, Depends(current_user)]
 
+MAX_SQLITE_INTEGER = 2**63 - 1
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_PIXELS = 20_000_000
 
-class TicketCreate(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-
-    subject: str = Field(min_length=1, max_length=150)
-    category: TicketCategory
-    message: str = Field(min_length=1, max_length=4000)
+TICKET_SELECT = """
+    SELECT id, requester_id, subject, category, status,
+           review_status, reviewed_by, reviewed_at, created_at, updated_at,
+           EXISTS (
+               SELECT 1
+               FROM support_ticket_images AS image
+               WHERE image.ticket_id = support_tickets.id
+           ) AS has_image
+    FROM support_tickets
+"""
 
 
 class TicketCreated(BaseModel):
     id: int
     subject: str
-    category: TicketCategory
+    category: TicketCategory = "general_query"
     status: Literal["open"] = "open"
+    review_status: Literal["pending"] = "pending"
+    image_url: str | None = None
 
 
-@router.post(
-    "/tickets",
-    response_model=TicketCreated,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_ticket(
-    body: TicketCreate,
-    user: Annotated[dict, Depends(current_user)],
-) -> TicketCreated:
-    requester_id = user["id"]
+class TicketSummary(BaseModel):
+    id: int
+    requester_id: int
+    subject: str
+    category: TicketCategory
+    status: TicketStatus
+    review_status: ReviewStatus
+    reviewed_by: int | None
+    reviewed_at: str | None
+    created_at: str
+    updated_at: str
+    image_url: str | None = None
+    review_message: str | None = None
 
-    with closing(sqlite3.connect(DB_PATH.as_uri() + "?mode=rw", uri=True)) as db:
-        db.execute("PRAGMA foreign_keys = ON")
 
-        with db:
-            ticket = db.execute(
-                """
-                INSERT INTO support_tickets (requester_id, subject, category)
-                VALUES (?, ?, ?)
-                ON CONFLICT (requester_id)
-                WHERE status IN ('open', 'waiting_for_user')
-                DO NOTHING
-                """,
-                (requester_id, body.subject, body.category),
-            )
+class TicketMessage(BaseModel):
+    id: int
+    sender_id: int
+    message: str
+    created_at: str
 
-            if ticket.rowcount == 0:
+
+class TicketDetail(TicketSummary):
+    messages: list[TicketMessage]
+
+
+class TicketReply(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    message: str = Field(min_length=1, max_length=4000)
+
+
+class TicketReplyCreated(BaseModel):
+    ticket_id: int
+    status: TicketStatus
+    message: TicketMessage
+
+
+class TicketReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approved", "rejected"]
+
+
+def connect_db(*, read_only: bool = False) -> sqlite3.Connection:
+    mode = "ro" if read_only else "rw"
+    db = sqlite3.connect(f"{DB_PATH.as_uri()}?mode={mode}", uri=True)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    return db
+
+
+def can_handle_support(db: sqlite3.Connection, user: dict) -> bool:
+    return db.execute(
+        """
+        SELECT 1
+        FROM role_permissions
+        WHERE role_name = ? AND permission = 'support.handle'
+        """,
+        (user["role"],),
+    ).fetchone() is not None
+
+
+def require_support_access(db: sqlite3.Connection, user: dict) -> None:
+    if not can_handle_support(db, user):
+        raise HTTPException(status_code=403, detail="Support access required.")
+
+
+def find_visible_ticket(
+    db: sqlite3.Connection,
+    ticket_id: int,
+    user: dict,
+) -> sqlite3.Row:
+    if not 1 <= ticket_id <= MAX_SQLITE_INTEGER:
+        raise HTTPException(status_code=404, detail="Support ticket not found.")
+
+    ticket = db.execute(
+        TICKET_SELECT + " WHERE id = ? AND (requester_id = ? OR ? = 1)",
+        (ticket_id, user["id"], can_handle_support(db, user)),
+    ).fetchone()
+
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="Support ticket not found.")
+
+    return ticket
+
+
+def image_url(ticket_id: int) -> str:
+    return f"/support/tickets/{ticket_id}/image"
+
+
+def ticket_payload(row: sqlite3.Row) -> dict:
+    ticket = dict(row)
+    has_image = ticket.pop("has_image")
+    ticket["image_url"] = image_url(ticket["id"]) if has_image else None
+
+    if ticket["review_status"] == "rejected":
+        ticket["review_message"] = "Your query has been rejected."
+
+    return ticket
+
+
+def read_ticket_image(upload: UploadFile) -> tuple[str, bytes]:
+    content = upload.file.read(MAX_IMAGE_BYTES + 1)
+
+    if len(content) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Image must be 5 MB or smaller.")
+
+    try:
+        with Image.open(BytesIO(content), formats=["JPEG", "PNG"]) as picture:
+            if picture.width * picture.height > MAX_IMAGE_PIXELS:
                 raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=(
-                        "You already have an unresolved support ticket. "
-                        "Please reply in your existing ticket."
-                    ),
+                    status_code=422,
+                    detail="Image must be 20 megapixels or smaller.",
                 )
 
-            ticket_id = ticket.lastrowid
+            media_type = "image/jpeg" if picture.format == "JPEG" else "image/png"
+            picture.verify()
+
+        with Image.open(BytesIO(content), formats=["JPEG", "PNG"]) as picture:
+            picture.load()
+    except (
+        UnidentifiedImageError,
+        OSError,
+        SyntaxError,
+        ValueError,
+        Image.DecompressionBombError,
+    ) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Upload a valid JPEG or PNG image.",
+        ) from exc
+
+    return media_type, content
+
+
+@router.post("/tickets", response_model=TicketCreated, status_code=201)
+def create_ticket(
+    user: SignedInUser,
+    subject: Annotated[str, Form(max_length=150)],
+    description: Annotated[str, Form(max_length=4000)],
+    image: Annotated[UploadFile | None, File()] = None,
+) -> TicketCreated:
+    subject = subject.strip()
+    description = description.strip()
+
+    if not subject or not description:
+        raise HTTPException(status_code=422, detail="Enter a subject and description.")
+
+    attachment = read_ticket_image(image) if image is not None else None
+    requester_id = user["id"]
+
+    with closing(connect_db()) as db, db:
+        ticket = db.execute(
+            """
+            INSERT INTO support_tickets (
+                requester_id, subject, category, review_status
+            )
+            VALUES (?, ?, 'general_query', 'pending')
+            ON CONFLICT (requester_id)
+            WHERE status IN ('open', 'waiting_for_user')
+            DO NOTHING
+            """,
+            (requester_id, subject),
+        )
+
+        if ticket.rowcount == 0:
+            raise HTTPException(
+                status_code=409,
+                detail="You already have an unresolved support ticket.",
+            )
+
+        ticket_id = ticket.lastrowid
+
+        db.execute(
+            """
+            INSERT INTO support_messages (ticket_id, sender_id, message)
+            VALUES (?, ?, ?)
+            """,
+            (ticket_id, requester_id, description),
+        )
+
+        if attachment is not None:
+            media_type, content = attachment
             db.execute(
                 """
-                INSERT INTO support_messages (ticket_id, sender_id, message)
+                INSERT INTO support_ticket_images (ticket_id, media_type, content)
                 VALUES (?, ?, ?)
                 """,
-                (ticket_id, requester_id, body.message),
+                (ticket_id, media_type, content),
             )
 
     return TicketCreated(
         id=ticket_id,
-        subject=body.subject,
-        category=body.category,
+        subject=subject,
+        image_url=image_url(ticket_id) if attachment is not None else None,
     )
+
+
+@router.get("/tickets", response_model=list[TicketSummary])
+def list_tickets(
+    response: Response,
+    user: SignedInUser,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=MAX_SQLITE_INTEGER)] = 0,
+) -> list[TicketSummary]:
+    with closing(connect_db(read_only=True)) as db, db:
+        db.execute("BEGIN")
+        tickets = db.execute(
+            TICKET_SELECT + """
+                WHERE requester_id = ? OR ? = 1
+                ORDER BY updated_at DESC, id DESC
+                LIMIT ? OFFSET ?
+            """,
+            (user["id"], can_handle_support(db, user), limit, offset),
+        ).fetchall()
+
+    response.headers["Cache-Control"] = "no-store"
+    return [TicketSummary(**ticket_payload(ticket)) for ticket in tickets]
+
+
+@router.get("/tickets/{ticket_id}", response_model=TicketDetail)
+def get_ticket(
+    ticket_id: int,
+    response: Response,
+    user: SignedInUser,
+) -> TicketDetail:
+    with closing(connect_db(read_only=True)) as db, db:
+        db.execute("BEGIN")
+        ticket = find_visible_ticket(db, ticket_id, user)
+        messages = db.execute(
+            """
+            SELECT id, sender_id, message, created_at
+            FROM support_messages
+            WHERE ticket_id = ?
+            ORDER BY id ASC
+            """,
+            (ticket_id,),
+        ).fetchall()
+
+    response.headers["Cache-Control"] = "no-store"
+    return TicketDetail(
+        **ticket_payload(ticket),
+        messages=[TicketMessage(**dict(message)) for message in messages],
+    )
+
+
+@router.get("/tickets/{ticket_id}/image", response_class=Response)
+def get_ticket_image(ticket_id: int, user: SignedInUser) -> Response:
+    with closing(connect_db(read_only=True)) as db, db:
+        db.execute("BEGIN")
+        find_visible_ticket(db, ticket_id, user)
+
+        image = db.execute(
+            """
+            SELECT media_type, content
+            FROM support_ticket_images
+            WHERE ticket_id = ?
+            """,
+            (ticket_id,),
+        ).fetchone()
+
+    if image is None:
+        raise HTTPException(status_code=404, detail="Ticket has no image.")
+
+    return Response(
+        content=image["content"],
+        media_type=image["media_type"],
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/tickets/{ticket_id}/review", response_model=TicketSummary)
+def review_ticket(
+    ticket_id: int,
+    body: TicketReview,
+    response: Response,
+    user: SignedInUser,
+) -> TicketSummary:
+    with closing(connect_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        require_support_access(db, user)
+        ticket = find_visible_ticket(db, ticket_id, user)
+
+        if ticket["review_status"] != "pending":
+            raise HTTPException(status_code=409, detail="Ticket already reviewed.")
+
+        next_status = "open" if body.decision == "approved" else "resolved"
+
+        db.execute(
+            """
+            UPDATE support_tickets
+            SET review_status = ?,
+                status = ?,
+                reviewed_by = ?,
+                reviewed_at = CURRENT_TIMESTAMP,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """,
+            (body.decision, next_status, user["id"], ticket_id),
+        )
+        updated_ticket = find_visible_ticket(db, ticket_id, user)
+
+    response.headers["Cache-Control"] = "no-store"
+    return TicketSummary(**ticket_payload(updated_ticket))
+
+
+@router.post(
+    "/tickets/{ticket_id}/messages",
+    response_model=TicketReplyCreated,
+    status_code=201,
+)
+def reply_to_ticket(
+    ticket_id: int,
+    body: TicketReply,
+    user: SignedInUser,
+) -> TicketReplyCreated:
+    with closing(connect_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        ticket = find_visible_ticket(db, ticket_id, user)
+
+        if ticket["status"] == "resolved":
+            raise HTTPException(status_code=409, detail="This support ticket is closed.")
+
+        if ticket["review_status"] != "approved":
+            raise HTTPException(
+                status_code=409,
+                detail="Chat opens after the ticket is approved.",
+            )
+
+        next_status = (
+            "open" if ticket["requester_id"] == user["id"] else "waiting_for_user"
+        )
+
+        message = db.execute(
+            """
+            INSERT INTO support_messages (ticket_id, sender_id, message)
+            VALUES (?, ?, ?)
+            RETURNING id, sender_id, message, created_at
+            """,
+            (ticket_id, user["id"], body.message),
+        ).fetchone()
+
+        db.execute(
+            """
+            UPDATE support_tickets
+            SET status = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """,
+            (next_status, ticket_id),
+        )
+
+    return TicketReplyCreated(
+        ticket_id=ticket_id,
+        status=next_status,
+        message=TicketMessage(**dict(message)),
+    )
+
+
+@router.post("/tickets/{ticket_id}/resolve", response_model=TicketSummary)
+def resolve_ticket(
+    ticket_id: int,
+    response: Response,
+    user: SignedInUser,
+) -> TicketSummary:
+    with closing(connect_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        require_support_access(db, user)
+        ticket = find_visible_ticket(db, ticket_id, user)
+
+        if ticket["review_status"] != "approved":
+            raise HTTPException(
+                status_code=409,
+                detail="Only approved tickets can be resolved.",
+            )
+
+        db.execute(
+            """
+            UPDATE support_tickets
+            SET status = 'resolved', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND status <> 'resolved'
+            """,
+            (ticket_id,),
+        )
+        updated_ticket = find_visible_ticket(db, ticket_id, user)
+
+    response.headers["Cache-Control"] = "no-store"
+    return TicketSummary(**ticket_payload(updated_ticket))
