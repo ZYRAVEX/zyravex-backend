@@ -17,6 +17,8 @@ from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.auth import current_user
+from backend.api.device_workflow import permissions_for
+from backend.api.image_storage import IMAGE_ROOT, SUPPORT_FOLDER, image_writes
 from backend.api.roles import require_superadmin
 from backend.database.init_db import DB_PATH
 
@@ -55,7 +57,7 @@ TICKET_SELECT = """
            review_status, reviewed_by, reviewed_at, created_at, updated_at,
            EXISTS (
                SELECT 1
-               FROM support_ticket_images AS image
+               FROM support_ticket_image_files AS image
                WHERE image.ticket_id = support_tickets.id
            ) AS has_image
     FROM support_tickets
@@ -155,6 +157,10 @@ def can_handle_support(db: sqlite3.Connection, user: dict) -> bool:
         """,
         (user["id"],),
     ).fetchone()
+    if db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE name = 'workflow_role_permissions'"
+    ).fetchone() and "support.handle" in permissions_for(db, user["id"]):
+        return True
     if base_permission is not None:
         return True
 
@@ -371,7 +377,7 @@ def create_ticket(
     attachment = read_ticket_image(image) if image is not None else None
     requester_id = user["id"]
 
-    with closing(connect_db()) as db, db:
+    with image_writes() as save, closing(connect_db()) as db, db:
         ticket = db.execute(
             """
             INSERT INTO support_tickets (
@@ -403,12 +409,13 @@ def create_ticket(
 
         if attachment is not None:
             media_type, content = attachment
+            filename = save(SUPPORT_FOLDER, media_type, content)
             db.execute(
                 """
-                INSERT INTO support_ticket_images (ticket_id, media_type, content)
+                INSERT INTO support_ticket_image_files (ticket_id, media_type, filename)
                 VALUES (?, ?, ?)
                 """,
-                (ticket_id, media_type, content),
+                (ticket_id, media_type, filename),
             )
 
     return TicketCreated(
@@ -474,8 +481,8 @@ def get_ticket_image(ticket_id: int, user: SignedInUser) -> Response:
 
         image = db.execute(
             """
-            SELECT media_type, content
-            FROM support_ticket_images
+            SELECT media_type, filename
+            FROM support_ticket_image_files
             WHERE ticket_id = ?
             """,
             (ticket_id,),
@@ -484,8 +491,13 @@ def get_ticket_image(ticket_id: int, user: SignedInUser) -> Response:
     if image is None:
         raise HTTPException(status_code=404, detail="Ticket has no image.")
 
+    try:
+        content = (IMAGE_ROOT / SUPPORT_FOLDER / image["filename"]).read_bytes()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Ticket image file is missing.") from exc
+
     return Response(
-        content=image["content"],
+        content=content,
         media_type=image["media_type"],
         headers={
             "Cache-Control": "no-store",

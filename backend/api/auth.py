@@ -1,8 +1,11 @@
+import sqlite3
+from contextlib import closing
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from backend.database.init_db import DB_PATH
 from backend.schemas.auth import LoginRequest, LoginResponse
 from backend.services.auth import (
     SESSION_LIFETIME,
@@ -29,8 +32,19 @@ def require_token(credentials: BearerCredentials) -> str:
 Token = Annotated[str, Depends(require_token)]
 
 
-def current_user(token: Token) -> dict:
+def active_session_user(token: str) -> dict | None:
     user = get_session_user(token)
+    if user is None:
+        return None
+    with closing(sqlite3.connect(DB_PATH.as_uri() + "?mode=ro", uri=True)) as db:
+        if db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'disabled_accounts'").fetchone():
+            if db.execute("SELECT 1 FROM disabled_accounts WHERE user_id = ?", (user["id"],)).fetchone():
+                return None
+    return user
+
+
+def current_user(token: Token) -> dict:
+    user = active_session_user(token)
     if user is None:
         raise HTTPException(
             status_code=401,
@@ -44,6 +58,10 @@ def current_user(token: Token) -> dict:
 def login_route(body: LoginRequest, response: Response) -> LoginResponse:
     token = login(body.identifier, body.password.get_secret_value())
     if token is None:
+        raise HTTPException(status_code=401, detail="Invalid credentials.")
+
+    if active_session_user(token) is None:
+        revoke_session(token)
         raise HTTPException(status_code=401, detail="Invalid credentials.")
 
     response.headers["Cache-Control"] = "no-store"

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zyravex Device Workflow Test</title>
+<style>
+  body { font: 16px system-ui; color: #152635; background: #f2f6f8; margin: 0; }
+  main { max-width: 48rem; margin: auto; padding: 1rem; }
+  section { background: white; border: 1px solid #d1dce3; border-radius: .6rem; padding: 1rem; margin-bottom: 1rem; }
+  h2 { font-size: 1.15rem; margin-top: 0; }
+  label { display: block; margin-bottom: .65rem; }
+  input, select, button { font: inherit; padding: .45rem; border-radius: .25rem; border: 1px solid #727f88; }
+  input { display: block; width: min(100%, 29rem); box-sizing: border-box; }
+  button { background: #12534a; color: white; cursor: pointer; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<h1>Zyravex Device Workflow Test</h1>
+<p>Use a local test database. Publishing creates a catalog entry.</p>
+<section id="sign-in" aria-labelledby="connection">
+  <h2 id="connection">System admin sign-in</h2>
+  <form id="login">
+    <label>Email, mobile number, or username <input name="login_id" required autocomplete="username"></label>
+    <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+    <button>Sign in</button>
+  </form>
+</section>
+<div id="workflow-panels" hidden>
+<section aria-labelledby="register">
+  <h2 id="register">1. Register device</h2>
+  <form id="registration">
+    <label>Serial number <input name="serial_number" required maxlength="100"></label>
+    <label>Model code <input name="model_code" required maxlength="80"></label>
+    <p>Optional photos. JPEG or PNG, up to 5 MiB each.</p>
+    <label>PCB photo <input type="file" name="pcb_image" accept="image/jpeg,image/png"></label>
+    <label>Enclosure photo <input type="file" name="enclosure_image" accept="image/jpeg,image/png"></label>
+    <label>Assembled device photo <input type="file" name="assembled_image" accept="image/jpeg,image/png"></label>
+    <button>Register device</button>
+  </form>
+</section>
+<section aria-labelledby="workflow">
+  <h2 id="workflow">2. Test and publish</h2>
+  <label>Device ID <input id="device-id" inputmode="numeric" placeholder="Filled in after registration"></label>
+  <form id="test">
+    <label>Test result
+      <select name="result"><option value="pass">Pass</option><option value="fail">Fail</option></select>
+    </label>
+    <label>Test notes <input name="notes" maxlength="2000"></label>
+    <button>Save test result</button>
+  </form>
+  <hr>
+  <form id="publish">
+    <label>Catalog product name <input name="name" required maxlength="120" value="Test Camera"></label>
+    <button>Publish model</button>
+  </form>
+  <p>Try publishing before saving a passing test to verify that the API returns HTTP 409.</p>
+</section>
+<section aria-labelledby="catalog">
+  <h2 id="catalog">3. Check catalog</h2>
+  <button id="list-catalog" type="button">List published products</button>
+</section>
+</div>
+<section aria-labelledby="response">
+  <h2 id="response">API response</h2>
+  <p id="status" role="status">No request sent.</p>
+  <pre id="output"></pre>
+</section>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const status = byId("status");
+const output = byId("output");
+const deviceId = byId("device-id");
+const suffix = Date.now().toString(36).toUpperCase();
+byId("registration").elements.serial_number.value = "TEST-" + suffix;
+byId("registration").elements.model_code.value = "TEST-CAM-" + suffix;
+
+let busy = false;
+let accessToken = "";
+let apiPrefix = "";
+
+function requireSignIn() {
+  accessToken = "";
+  byId("workflow-panels").hidden = true;
+  byId("sign-in").hidden = false;
+}
+
+function localPath(path) {
+  if (!path.startsWith("/") || path.startsWith("//") ||
+      new URL(path, location.origin).origin !== location.origin) {
+    throw new Error("The API route must be on the same server as this page.");
+  }
+  return path;
+}
+
+function schemaObject(spec, schema) {
+  const ref = schema?.$ref;
+  if (!ref) return schema;
+  if (!ref.startsWith("#/components/schemas/")) return undefined;
+  return spec.components?.schemas?.[ref.split("/").pop()];
+}
+
+async function signIn(values) {
+  requireSignIn();
+  status.textContent = "Signing in …";
+  const schemaResponse = await fetch("/openapi.json", { redirect: "error" });
+  if (!schemaResponse.ok) throw new Error("Cannot read /openapi.json to locate the login API.");
+  const spec = await schemaResponse.json();
+  const paths = Object.keys(spec.paths || {});
+  const capability = paths.find(path => path.endsWith("/device-workflow/capabilities"));
+  if (!capability) throw new Error("The device workflow router is missing from FastAPI.");
+  apiPrefix = capability.slice(0, -"/device-workflow/capabilities".length);
+  const loginPaths = paths.filter(path => /\/(login|token)\/?$/.test(path) && spec.paths[path].post);
+  const loginPath = [apiPrefix + "/auth/login", "/auth/login", apiPrefix + "/login", "/login"]
+    .find(path => loginPaths.includes(path)) || (loginPaths.length === 1 ? loginPaths[0] : null);
+  if (!loginPath) throw new Error("Could not locate a single login endpoint in FastAPI.");
+  const content = spec.paths[loginPath].post.requestBody?.content || {};
+  const mediaType = ["application/json", "application/x-www-form-urlencoded", "multipart/form-data"]
+    .find(type => content[type]);
+  const properties = schemaObject(spec, content[mediaType]?.schema)?.properties || {};
+  const identity = ["identifier", "login_identifier", "email_or_mobile", "email_or_phone",
+    "username_or_email", "login", "username", "email", "mobile", "phone"]
+    .find(field => field in properties);
+  if (!identity || !("password" in properties)) {
+    throw new Error("The login API schema does not expose a supported sign-in form.");
+  }
+  const fields = { [identity]: values.get("login_id").trim(), password: values.get("password") };
+  const headers = new Headers();
+  let body;
+  if (mediaType === "multipart/form-data") {
+    body = new FormData();
+    for (const [key, value] of Object.entries(fields)) body.set(key, value);
+  } else {
+    headers.set("Content-Type", mediaType);
+    body = mediaType === "application/json" ? JSON.stringify(fields) : new URLSearchParams(fields);
+  }
+  const response = await fetch(localPath(loginPath), {
+    method: "POST", headers, body, credentials: "same-origin", redirect: "error",
+  });
+  if (!response.ok) throw new Error("Sign-in failed (HTTP " + response.status + "). Check your credentials.");
+  const session = await response.json().catch(() => ({}));
+  accessToken = session?.access_token || session?.token || "";
+  const admin = await fetch(localPath(apiPrefix + "/admin/workflow-roles"), {
+    headers: accessToken ? { Authorization: "Bearer " + accessToken } : {},
+    credentials: "same-origin", redirect: "error", cache: "no-store",
+  });
+  if (!admin.ok) {
+    requireSignIn();
+    throw new Error(admin.status === 401 || admin.status === 403
+      ? "Sign in with a system admin account."
+      : "Couldn't verify system admin access (HTTP " + admin.status + ").");
+  }
+  byId("sign-in").hidden = true;
+  byId("workflow-panels").hidden = false;
+  status.textContent = "Signed in as system admin.";
+}
+async function run(action) {
+  if (busy) return;
+  busy = true;
+  const buttons = document.querySelectorAll("button");
+  for (const button of buttons) button.disabled = true;
+  output.textContent = "";
+  try {
+    await action();
+  } catch (error) {
+    status.textContent = error instanceof TypeError
+      ? "Request failed. Check that FastAPI is running and that this page is served from the API origin."
+      : error.message;
+  } finally {
+    busy = false;
+    for (const button of buttons) button.disabled = false;
+  }
+}
+
+async function request(path, method = "GET", body) {
+  const target = localPath(apiPrefix + path);
+  const headers = new Headers();
+  if (accessToken && path !== "/catalog/products") headers.set("Authorization", "Bearer " + accessToken);
+  const multipart = body instanceof FormData;
+  if (body !== undefined && !multipart) headers.set("Content-Type", "application/json");
+  status.textContent = method + " " + path + " …";
+  const response = await fetch(target, {
+    method, headers, credentials: "same-origin", redirect: "error",
+    body: multipart || body === undefined ? body : JSON.stringify(body),
+  });
+  if (response.status === 401 || response.status === 403) requireSignIn();
+  const text = await response.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = text; }
+  status.textContent = method + " " + path + " → HTTP " + response.status;
+  output.textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+  return response.ok ? data : null;
+}
+
+function devicePath(action) {
+  const id = deviceId.value.trim();
+  if (!/^[1-9][0-9]{0,18}$/.test(id)) throw new Error("Enter the numeric device ID returned by registration.");
+  return "/device-workflow/devices/" + id + "/" + action;
+}
+
+function submit(id, action) {
+  byId(id).addEventListener("submit", event => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    run(() => action(values));
+  });
+}
+
+submit("login", async values => {
+  try {
+    await signIn(values);
+  } finally {
+    byId("login").elements.password.value = "";
+  }
+});
+submit("registration", async data => {
+  for (const field of ["pcb_image", "enclosure_image", "assembled_image"]) {
+    const photo = data.get(field);
+    if (!photo.name) data.delete(field);
+    else if (photo.size > 5 * 1024 * 1024) throw new Error("Each image must be 5 MiB or smaller.");
+  }
+  const device = await request("/device-workflow/devices/with-images", "POST", data);
+  if (device && device.id !== undefined) deviceId.value = device.id;
+});
+submit("test", data => request(devicePath("tests"), "POST", {
+  passed: data.get("result") === "pass",
+  notes: data.get("notes").trim(),
+}));
+submit("publish", data => request(devicePath("publish"), "POST", { name: data.get("name").trim() }));
+byId("list-catalog").addEventListener("click", () => run(() => request("/catalog/products")));
+</script>
+</body>
+</html>

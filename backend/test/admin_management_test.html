@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zyravex Administration</title>
+  <style>
+    body {
+      max-width: 62rem;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      font: 16px system-ui, sans-serif;
+      color: #172635;
+      background: #f4f7f8;
+    }
+
+    article, form {
+      margin: 1rem 0;
+      padding: 1rem;
+      background: white;
+      border: 1px solid #cbd6dd;
+      border-radius: .5rem;
+    }
+
+    label { display: block; margin: .5rem 0; }
+
+    input, select, button {
+      margin: .2rem;
+      padding: .4rem;
+      font: inherit;
+    }
+
+    button { cursor: pointer; }
+    button:disabled { cursor: wait; }
+
+    #notifications {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    .notice {
+      margin: .5rem 0;
+      padding: .75rem 1rem;
+      border: 1px solid;
+      border-radius: .4rem;
+      overflow-wrap: anywhere;
+    }
+
+    .success { background: #e6f6ed; color: #185436; }
+    .error { background: #fff0ee; color: #8b2821; }
+
+    dt { font-weight: 600; }
+    dd { margin: 0 0 .5rem; }
+  </style>
+</head>
+<body>
+  <h1>Zyravex Administration</h1>
+
+  <form id="login">
+    <label>
+      Email or mobile
+      <input name="identifier" autocomplete="username" required>
+    </label>
+    <label>
+      Password
+      <input name="password" type="password"
+             autocomplete="current-password" required>
+    </label>
+    <button>Sign in</button>
+  </form>
+
+  <nav id="menu" aria-label="Administration" hidden>
+    <button id="users" hidden>Users</button>
+    <button id="devices" hidden>Devices</button>
+    <button id="manage" hidden>Add Users &amp; Roles</button>
+    <button id="support" hidden>Support Tickets</button>
+    <button id="logout">Sign out</button>
+  </nav>
+
+  <div id="notifications">
+    <p id="success" class="notice success" role="status" hidden></p>
+    <p id="error" class="notice error" role="alert" hidden></p>
+  </div>
+
+  <main id="panel"></main>
+
+  <script>
+    "use strict";
+
+    const byId = id => document.getElementById(id);
+    const panel = byId("panel");
+    const api = "/admin/manage";
+    const workflow = "/device-workflow/devices";
+    const roles = "/admin/workflow-roles";
+    const photoTypes = [
+      ["pcb", "PCB"],
+      ["enclosure", "Enclosure"],
+      ["assembled", "Assembled device"],
+    ];
+
+    let token = "";
+    let account;
+    let permissions = [];
+    let busy = false;
+
+    const isAdmin = () => account?.role === "superadmin";
+    const allowed = permission => permissions.includes(permission);
+
+    function node(tag, text) {
+      const element = document.createElement(tag);
+      if (text !== undefined) element.textContent = text;
+      return element;
+    }
+
+    function notify(type, text) {
+      const notice = byId(type);
+      notice.textContent = text;
+      notice.hidden = !text;
+    }
+
+    function reset() {
+      token = "";
+      account = undefined;
+      permissions = [];
+      panel.replaceChildren();
+      byId("menu").hidden = true;
+      byId("login").hidden = false;
+    }
+
+    function formatError(detail, code) {
+      if (typeof detail === "string") return detail;
+
+      if (Array.isArray(detail)) {
+        return detail.map(issue => {
+          const field = Array.isArray(issue.loc)
+            ? issue.loc.slice(1).join(".")
+            : "";
+          return field ? `${field} — ${issue.msg}` : issue.msg;
+        }).join(" · ");
+      }
+
+      return `The server returned HTTP ${code}.`;
+    }
+
+    async function call(path, method = "GET", body) {
+      const headers = {};
+      if (token) headers.Authorization = "Bearer " + token;
+
+      if (body !== undefined && !(body instanceof FormData)) {
+        headers["Content-Type"] = "application/json";
+        body = JSON.stringify(body);
+      }
+
+      let response;
+      try {
+        response = await fetch(path, {
+          method, headers, body, cache: "no-store",
+        });
+      } catch {
+        throw new Error("Could not reach FastAPI. Check that the server is running.");
+      }
+
+      if (response.status === 204) return;
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status === 401 && token) {
+          reset();
+          throw new Error("Your session expired or was revoked. Sign in again.");
+        }
+
+        throw new Error(formatError(data?.detail, response.status));
+      }
+
+      return data;
+    }
+
+    async function run(action) {
+      if (busy) return;
+      busy = true;
+
+      notify("success", "");
+      notify("error", "");
+
+      const buttons = [...document.querySelectorAll("button")];
+      const enabledButtons = buttons.filter(button => !button.disabled);
+      enabledButtons.forEach(button => { button.disabled = true; });
+
+      try {
+        await action();
+      } catch (error) {
+        notify("error", error.message || "The request could not be completed.");
+      } finally {
+        enabledButtons.forEach(button => { button.disabled = false; });
+        busy = false;
+      }
+    }
+
+    async function change(path, method, body, message, refresh) {
+      let result;
+
+      try {
+        result = await call(path, method, body);
+      } catch (error) {
+        throw new Error(`Change failed. ${error.message}`);
+      }
+
+      notify("success", message);
+
+      if (refresh) {
+        try {
+          await refresh(result);
+        } catch (error) {
+          notify("error", `The change was saved, but the view could not refresh. ${error.message}`);
+        }
+      }
+
+      return result;
+    }
+
+    function button(label, action) {
+      const item = node("button", label);
+      item.type = "button";
+      item.onclick = () => run(action);
+      return item;
+    }
+
+    function form(parent, title, action) {
+      const result = node("form");
+      result.append(node("h3", title));
+      result.onsubmit = event => {
+        event.preventDefault();
+        const values = new FormData(result);
+        run(() => action(values));
+      };
+      parent.append(result);
+      return result;
+    }
+
+    function field(parent, name, caption, type = "text", value = "", required = true) {
+      const label = node("label", caption + " ");
+      const input = node("input");
+      input.name = name;
+      input.type = type;
+      input.value = value ?? "";
+      input.required = required;
+
+      if (type === "file") input.accept = "image/png,image/jpeg";
+      if (type === "number") {
+        input.min = "0";
+        input.step = "1";
+      }
+
+      label.append(input);
+      parent.append(label);
+      return input;
+    }
+
+    function select(parent, name, caption, items, required = true) {
+      const label = node("label", caption + " ");
+      const input = node("select");
+      input.name = name;
+      input.required = required;
+
+      for (const [value, text] of items) {
+        const option = node("option", text);
+        option.value = value;
+        input.append(option);
+      }
+
+      label.append(input);
+      parent.append(label);
+      return input;
+    }
+
+    function submit(parent, label) {
+      const item = node("button", label);
+      item.type = "submit";
+      parent.append(item);
+    }
+
+    function photoFields(parent) {
+      for (const [kind, label] of photoTypes) {
+        field(parent, kind + "_image", label, "file", "", false);
+      }
+    }
+
+    function cleanPhotos(values) {
+      for (const [kind] of photoTypes) {
+        const key = kind + "_image";
+        if (!values.get(key)?.name) values.delete(key);
+      }
+      return values;
+    }
+
+    byId("login").onsubmit = event => {
+      event.preventDefault();
+      const loginForm = event.currentTarget;
+      const values = Object.fromEntries(new FormData(loginForm));
+      loginForm.elements.password.value = "";
+
+      run(async () => {
+        const session = await call("/auth/login", "POST", values);
+        token = session.access_token;
+
+        try {
+          account = await call("/auth/me");
+          permissions = (await call("/device-workflow/capabilities")).permissions;
+        } catch (error) {
+          reset();
+          throw error;
+        }
+
+        byId("login").hidden = true;
+        byId("menu").hidden = false;
+        byId("users").hidden = !isAdmin();
+        byId("manage").hidden = !isAdmin();
+        byId("devices").hidden = !permissions.some(
+          permission => permission.startsWith("device.") || permission.startsWith("catalog.")
+        );
+        byId("support").hidden = !allowed("support.handle");
+
+        notify("success", "Signed in.");
+      });
+    };
+
+    byId("logout").onclick = () => run(async () => {
+      await call("/auth/logout", "POST");
+      reset();
+      notify("success", "Signed out.");
+    });
+
+    byId("users").onclick = () => run(showUsers);
+    byId("devices").onclick = () => run(showDevices);
+    byId("manage").onclick = () => run(showManagement);
+    byId("support").onclick = () => run(showSupport);
+
+    async function showUsers() {
+      const users = await call(api + "/users");
+      panel.replaceChildren(node("h2", "Users"));
+
+      for (const user of users) {
+        const row = node("article");
+        const label = user.username || user.email;
+        const state = user.disabled ? " · Deactivated" : "";
+        row.append(
+          node("p", `${label} · ${user.role}${state}`),
+          button("See details", () => showUser(user.id))
+        );
+        panel.append(row);
+      }
+
+      if (!users.length) panel.append(node("p", "No users."));
+    }
+
+    function profile(parent, data = {}) {
+      const username = field(parent, "username", "Username", "text", data.username);
+      username.minLength = 2;
+      username.maxLength = 60;
+      username.pattern = "[A-Za-z0-9_.\\-]+";
+      username.title = "Use letters, numbers, underscores, hyphens, or dots.";
+
+      field(parent, "email", "Email", "email", data.email).maxLength = 254;
+      field(parent, "mobile", "Phone with country code", "tel", data.mobile, false).maxLength = 40;
+
+      const password = field(
+        parent, "password", data.id ? "New password (optional)" : "Password",
+        "password", "", !data.id
+      );
+      password.minLength = 12;
+      password.maxLength = 128;
+      password.autocomplete = "new-password";
+    }
+
+    async function showUser(id) {
+      const path = api + "/users/" + id;
+      const user = await call(path);
+      panel.replaceChildren(button("Back to users", showUsers), node("h2", "User details"));
+
+      const details = node("dl");
+      const fields = [
+        ["Username", "username"],
+        ["Email", "email"],
+        ["Phone", "mobile"],
+        ["Role", "role"],
+        ["Organization ID", "organization_id"],
+      ];
+
+      for (const [label, key] of fields) {
+        details.append(node("dt", label), node("dd", user[key] ?? "—"));
+      }
+      panel.append(details);
+
+      if (user.disabled) {
+        panel.append(node("p", "This account is deactivated."));
+        return;
+      }
+
+      if (user.role === "superadmin" && user.id !== account.id) return;
+
+      const edit = form(panel, "Edit account", async values => {
+        const body = Object.fromEntries(values);
+        if (!body.password) delete body.password;
+        const ownPasswordChanged = Boolean(body.password && user.id === account.id);
+
+        await change(
+          path,
+          "PUT",
+          body,
+          ownPasswordChanged ? "Password changed. Sign in again." : "Account updated.",
+          ownPasswordChanged ? reset : () => showUser(id)
+        );
+      });
+
+      profile(edit, user);
+      submit(edit, "Save changes");
+
+      if (user.role !== "superadmin") {
+        panel.append(button("Deactivate account", async () => {
+          if (!confirm("Deactivate this account and revoke its sessions?")) return;
+          await change(path, "DELETE", undefined, "Account deactivated.", showUsers);
+        }));
+      }
+    }
+
+    async function showDevices() {
+      const rows = await call(api + "/devices");
+      panel.replaceChildren(node("h2", "Devices"));
+
+      if (allowed("device.register")) {
+        const register = form(panel, "Register device", values =>
+          change(
+            workflow + "/with-images", "POST", cleanPhotos(values),
+            "Device registered and awaiting testing.", showDevices
+          )
+        );
+        field(register, "serial_number", "Serial number");
+        field(register, "model_code", "Model code");
+        photoFields(register);
+        submit(register, "Register device");
+      }
+
+      const groups = [
+        ["Registered, awaiting testing", ["pending_test"]],
+        ["Tested", ["test_failed", "test_passed"]],
+        ["Published for sale", ["published"]],
+      ];
+
+      for (const [title, states] of groups) {
+        panel.append(node("h3", title));
+        const devices = rows.filter(device => states.includes(device.status));
+
+        if (!devices.length) panel.append(node("p", "No devices."));
+
+        for (const device of devices) {
+          const row = node("article");
+          row.append(
+            node("strong", `${device.serial_number} · ${device.model_code}`),
+            node("p", device.status.replaceAll("_", " ")),
+            button("See details", () => showDevice(device))
+          );
+          panel.append(row);
+        }
+      }
+    }
+
+    function showDevice(device) {
+      const path = api + "/devices/" + device.id;
+      const workflowPath = workflow + "/" + device.id;
+
+      panel.replaceChildren(
+        button("Back to devices", showDevices),
+        node("h2", device.serial_number),
+        node("p", `${device.model_code} · ${device.status.replaceAll("_", " ")}`)
+      );
+
+      if (isAdmin()) {
+        const edit = form(panel, "Device details", values =>
+          change(path, "PUT", Object.fromEntries(values), "Device updated.", showDevices)
+        );
+        field(edit, "serial_number", "Serial number", "text", device.serial_number);
+        if (device.status === "pending_test") {
+          field(edit, "model_code", "Model code", "text", device.model_code);
+        }
+        submit(edit, "Save device");
+
+        panel.append(button("Delete device", async () => {
+          if (!confirm("Permanently delete this device, its tests, and any linked catalog listing?")) return;
+          await change(path, "DELETE", undefined, "Device deleted.", showDevices);
+        }));
+      }
+
+      if (allowed("device.test") && device.status !== "published") {
+        const test = form(panel, "Record test", values => {
+          const passed = values.get("result") === "pass";
+          return change(
+            workflowPath + "/tests",
+            "POST",
+            { passed, notes: values.get("notes") },
+            passed ? "Test saved. Result — passed." : "Test saved. Result — failed.",
+            showDevices
+          );
+        });
+        select(test, "result", "Result", [["pass", "Pass"], ["fail", "Fail"]]);
+        field(test, "notes", "Notes", "text", "", false);
+        submit(test, "Save test");
+      }
+
+      if (allowed("catalog.publish") && device.status === "test_passed") {
+        const publish = form(panel, "Publish model", values =>
+          change(
+            workflowPath + "/publish", "POST", Object.fromEntries(values),
+            "Product published to the catalog.", showDevices
+          )
+        );
+        field(publish, "name", "Product name");
+        field(publish, "description", "Description", "text", "", false);
+        submit(publish, "Publish");
+      }
+
+      if (allowed("catalog.edit") && device.status === "published") {
+        const edit = form(panel, "Edit catalog listing", values => {
+          const selected = values.getAll("product_images");
+          values.delete("product_images");
+
+          for (const image of selected) {
+            if (image instanceof File && image.name) {
+              values.append("product_images", image);
+            }
+          }
+
+          return change(
+            path + "/catalog",
+            "PUT",
+            values,
+            "Catalog listing updated.",
+            showDevices
+          );
+        });
+
+        field(edit, "name", "Product name", "text", device.name);
+        field(edit, "description", "Description", "text", device.description, false);
+        field(edit, "price_minor", "Price in minor units", "number", device.price_minor ?? 0);
+
+        const gallery = node("div");
+
+        function renumberImages() {
+          [...gallery.children].forEach((row, index) => {
+            const label = `Product image ${index + 1}`;
+            row.querySelector("span").textContent = label + " ";
+            row.querySelector("button").setAttribute("aria-label", `Remove ${label.toLowerCase()}`);
+          });
+        }
+
+        function addImagePicker() {
+          const row = node("div");
+          const label = node("label");
+          const caption = node("span");
+
+          const input = node("input");
+          input.type = "file";
+          input.name = "product_images";
+          input.accept = "image/jpeg,image/png";
+
+          const remove = node("button", "Remove");
+          remove.type = "button";
+          remove.onclick = () => {
+            row.remove();
+            renumberImages();
+          };
+
+          label.append(caption, input);
+          row.append(label, remove);
+          gallery.append(row);
+          renumberImages();
+        }
+
+        const addMore = node("button", "Add more images");
+        addMore.type = "button";
+        addMore.onclick = addImagePicker;
+
+        edit.append(
+          node("p", "Upload finished-product photos for the storefront. New photos are added to the existing gallery."),
+          gallery,
+          addMore
+        );
+
+        addImagePicker();
+        submit(edit, "Save listing");
+      }
+    }
+
+    async function showManagement() {
+      const [data, users, organizations] = await Promise.all([
+        call(roles),
+        call(api + "/users"),
+        call(api + "/organizations"),
+      ]);
+
+      panel.replaceChildren(node("h2", "Add Users & Roles"));
+
+      const add = form(panel, "Add user", values => {
+        const body = Object.fromEntries(values);
+        body.organization_id = body.organization_id ? Number(body.organization_id) : null;
+
+        return change(
+          api + "/users", "POST", body,
+          body.organization_id ? "Organization user added." : "Personal user added.",
+          showManagement
+        );
+      });
+
+      profile(add);
+      field(add, "first_name", "First name").maxLength = 100;
+      field(add, "last_name", "Last name").maxLength = 100;
+      select(
+        add,
+        "organization_id",
+        "Organization (optional)",
+        [["", "No organization"], ...organizations.map(org => [org.id, org.name])],
+        false
+      );
+      submit(add, "Add user");
+
+      const roleForm = form(panel, "Add role", values =>
+        change(roles, "POST", Object.fromEntries(values), "Role added.", showManagement)
+      );
+      field(roleForm, "name", "Role name").maxLength = 80;
+      submit(roleForm, "Add role");
+
+      for (const role of data.roles) {
+        const rolePath = roles + "/" + role.id;
+        const grants = form(panel, `${role.name} permissions`, values =>
+          change(
+            rolePath + "/permissions",
+            "PUT",
+            { permissions: values.getAll("permission") },
+            `Permissions saved for ${role.name}.`,
+            showManagement
+          )
+        );
+
+        for (const permission of data.available_permissions) {
+          const checkbox = field(grants, "permission", permission, "checkbox", permission, false);
+          checkbox.checked = role.permissions.includes(permission);
+        }
+        submit(grants, "Save permissions");
+
+        const assign = form(panel, `Assign ${role.name}`, values =>
+          change(
+            rolePath + "/members/" + values.get("user_id"), "PUT", undefined,
+            `${role.name} assigned.`, showManagement
+          )
+        );
+        select(
+          assign,
+          "user_id",
+          "User",
+          users.filter(user => !user.disabled).map(user => [user.id, user.username || user.email])
+        );
+        submit(assign, "Assign role");
+
+        for (const id of role.member_ids) {
+          const user = users.find(item => item.id === id);
+          const label = user?.username || user?.email || id;
+
+          panel.append(button(`Remove ${role.name} from ${label}`, () =>
+            change(
+              rolePath + "/members/" + id, "DELETE", undefined,
+              `${role.name} removed from ${label}.`, showManagement
+            )
+          ));
+        }
+      }
+    }
+
+    async function showSupport() {
+      const tickets = await call("/support/tickets?limit=100");
+      panel.replaceChildren(node("h2", "Support tickets"));
+
+      for (const ticket of tickets) {
+        panel.append(button(`#${ticket.id} ${ticket.subject}`, () => showTicket(ticket.id)));
+      }
+      if (!tickets.length) panel.append(node("p", "No support tickets."));
+    }
+
+    async function showTicket(id) {
+      const path = "/support/tickets/" + id;
+      const ticket = await call(path);
+      const refresh = () => showTicket(id);
+
+      panel.replaceChildren(
+        button("Back to tickets", showSupport),
+        node("h2", ticket.subject),
+        node("p", `${ticket.review_status} · ${ticket.status}`)
+      );
+
+      for (const message of ticket.messages) {
+        panel.append(node("p", message.message));
+      }
+
+      if (ticket.review_status === "pending") {
+        panel.append(
+          button("Approve", () =>
+            change(path + "/review", "POST", { decision: "approved" }, "Ticket approved.", refresh)
+          ),
+          button("Reject", () =>
+            change(path + "/review", "POST", { decision: "rejected" }, "Ticket rejected.", refresh)
+          )
+        );
+      }
+
+      if (ticket.review_status === "approved" && ticket.status !== "resolved") {
+        const reply = form(panel, "Reply", values =>
+          change(path + "/messages", "POST", { message: values.get("message") }, "Reply sent.", refresh)
+        );
+        field(reply, "message", "Message").maxLength = 4000;
+        submit(reply, "Send reply");
+
+        panel.append(button("Resolve ticket", () =>
+          change(path + "/resolve", "POST", undefined, "Ticket resolved.", refresh)
+        ));
+      }
+    }
+  </script>
+</body>
+</html>
