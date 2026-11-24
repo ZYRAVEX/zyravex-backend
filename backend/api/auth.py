@@ -1,7 +1,9 @@
+import re
 import sqlite3
 from contextlib import closing
 from typing import Annotated
 
+import phonenumbers
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -14,9 +16,13 @@ from backend.services.auth import (
     revoke_session,
 )
 
+
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 bearer = HTTPBearer(auto_error=False)
-BearerCredentials = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
+BearerCredentials = Annotated[
+    HTTPAuthorizationCredentials | None,
+    Depends(bearer),
+]
 
 
 def require_token(credentials: BearerCredentials) -> str:
@@ -36,10 +42,23 @@ def active_session_user(token: str) -> dict | None:
     user = get_session_user(token)
     if user is None:
         return None
+
     with closing(sqlite3.connect(DB_PATH.as_uri() + "?mode=ro", uri=True)) as db:
-        if db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'disabled_accounts'").fetchone():
-            if db.execute("SELECT 1 FROM disabled_accounts WHERE user_id = ?", (user["id"],)).fetchone():
+        disabled_table = db.execute(
+            """
+            SELECT 1 FROM sqlite_schema
+            WHERE type = 'table' AND name = 'disabled_accounts'
+            """
+        ).fetchone()
+
+        if disabled_table is not None:
+            disabled = db.execute(
+                "SELECT 1 FROM disabled_accounts WHERE user_id = ?",
+                (user["id"],),
+            ).fetchone()
+            if disabled is not None:
                 return None
+
     return user
 
 
@@ -54,9 +73,51 @@ def current_user(token: Token) -> dict:
     return user
 
 
+def resolve_login_identifier(identifier: str) -> str:
+    identifier = identifier.strip()
+
+    # Email and full international numbers use the existing login service.
+    if not re.fullmatch(r"[0-9 ()-]+", identifier):
+        return identifier
+
+    local_digits = re.sub(r"[^0-9]", "", identifier)
+    if not local_digits:
+        raise HTTPException(status_code=401, detail="Invalid credentials.")
+
+    matches: set[str] = set()
+
+    with closing(sqlite3.connect(DB_PATH.as_uri() + "?mode=ro", uri=True)) as db:
+        for (mobile,) in db.execute("SELECT mobile FROM users WHERE mobile LIKE '+%'"):
+            try:
+                number = phonenumbers.parse(mobile, None)
+            except phonenumbers.NumberParseException:
+                continue
+
+            national_number = phonenumbers.national_significant_number(number)
+            national_format = phonenumbers.format_number(
+                number, phonenumbers.PhoneNumberFormat.NATIONAL
+            )
+            national_digits = re.sub(r"[^0-9]", "", national_format)
+
+            if local_digits in (national_number, national_digits):
+                matches.add(mobile)
+                if len(matches) > 1:
+                    break
+
+    if len(matches) != 1:
+        raise HTTPException(
+            status_code=401,
+            detail="Could not sign in with that number. Try your email or full phone number.",
+        )
+
+    return next(iter(matches))
+
+
 @router.post("/login", response_model=LoginResponse)
 def login_route(body: LoginRequest, response: Response) -> LoginResponse:
-    token = login(body.identifier, body.password.get_secret_value())
+    identifier = resolve_login_identifier(body.identifier)
+    token = login(identifier, body.password.get_secret_value())
+
     if token is None:
         raise HTTPException(status_code=401, detail="Invalid credentials.")
 

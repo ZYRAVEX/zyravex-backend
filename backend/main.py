@@ -14,6 +14,7 @@ from backend.api.roles import router as roles_router
 from backend.api.support import router as support_router
 from backend.api_inventory import update_api_inventory
 from backend.api.admin_management import router as admin_management_router
+from backend.api.consumer_dashboard import router as consumer_dashboard_router
 
 
 TEST_DIR = Path(__file__).resolve().parent / "test"
@@ -55,6 +56,7 @@ app.include_router(password_reset_router)
 app.include_router(support_router)
 app.include_router(device_workflow.router)
 app.include_router(admin_management_router)
+app.include_router(consumer_dashboard_router)
 
 
 @app.get("/health")

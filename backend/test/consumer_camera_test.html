@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zyravex | Camera</title>
+<style>
+  body { margin: 0; background: #10191e; color: #edf5f2; font: 1rem system-ui; }
+  main { max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
+  header { display: flex; justify-content: space-between; align-items: center; color: #9ee2cc; }
+  form { max-width: 26rem; }
+  label { display: block; margin: .75rem 0; }
+  input, select, button { font: inherit; padding: .55rem; border-radius: .4rem; border: 1px solid #82988f; }
+  input, select { display: block; width: 100%; box-sizing: border-box; }
+  button { background: #b6ebda; color: #112d26; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  video { display: block; width: 100%; aspect-ratio: 16/9; background: #080d10; margin: 1rem 0; }
+  #status { min-height: 1.5em; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <strong>Zyravex</strong>
+    <button type="button" id="logout" hidden>Sign out</button>
+  </header>
+  <h1>Camera</h1>
+  <form id="login">
+    <h2>Consumer sign-in</h2>
+    <label>Email or mobile <input name="identifier" autocomplete="username" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button id="signin">Sign in</button>
+  </form>
+  <section id="camera" aria-label="Live camera" hidden>
+    <p id="account"></p>
+    <label>Camera source
+      <select id="sources"><option value="">Default camera</option></select>
+    </label>
+    <button type="button" id="start">Start preview</button>
+    <button type="button" id="stop" disabled>Stop preview</button>
+    <video id="preview" autoplay muted playsinline aria-label="Live camera preview"></video>
+    <p>Open this page on the device whose camera you want to use.</p>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const login = byId("login");
+const sources = byId("sources");
+const preview = byId("preview");
+const start = byId("start");
+const stop = byId("stop");
+const media = navigator.mediaDevices;
+let token = "";
+let stream;
+let previewRequest = 0;
+
+function status(message) {
+  byId("status").textContent = message;
+}
+
+async function api(path, method = "GET", body) {
+  const headers = {};
+  if (token) headers.Authorization = "Bearer " + token;
+  if (body) headers["Content-Type"] = "application/json";
+  const response = await fetch(path, {
+    method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store",
+  });
+  if (response.status === 204) return;
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(typeof data?.detail === "string" ? data.detail : `Request failed (HTTP ${response.status}).`);
+  }
+  return data;
+}
+
+async function listCameras() {
+  if (!media?.enumerateDevices) return;
+  const selected = stream?.getVideoTracks()[0]?.getSettings().deviceId || sources.value;
+  const cameras = (await media.enumerateDevices()).filter(device => device.kind === "videoinput");
+  sources.replaceChildren(new Option("Default camera", ""));
+  cameras.forEach((camera, index) => {
+    if (camera.deviceId) sources.add(new Option(camera.label || `Camera ${index + 1}`, camera.deviceId));
+  });
+  if ([...sources.options].some(option => option.value === selected)) sources.value = selected;
+}
+
+function stopPreview() {
+  previewRequest += 1;
+  stream?.getTracks().forEach(track => track.stop());
+  stream = undefined;
+  preview.srcObject = null;
+  stop.disabled = true;
+  start.disabled = !token || !media?.getUserMedia;
+}
+
+login.addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = byId("signin");
+  button.disabled = true;
+  status("Signing in…");
+  const body = Object.fromEntries(new FormData(login));
+  login.elements.password.value = "";
+  try {
+    token = (await api("/auth/login", "POST", body)).access_token;
+    const user = await api("/auth/me");
+    if (user.role !== "consumer") {
+      await api("/auth/logout", "POST").catch(() => {});
+      throw new Error("Sign in with a consumer account.");
+    }
+    byId("account").textContent = user.username || user.email || "Consumer account";
+    login.hidden = true;
+    byId("camera").hidden = false;
+    byId("logout").hidden = false;
+    start.disabled = !media?.getUserMedia;
+    status(start.disabled
+      ? "Camera access requires HTTPS or localhost."
+      : "Choose a camera and select Start preview.");
+    listCameras().catch(() => {});
+  } catch (error) {
+    token = "";
+    status(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+start.addEventListener("click", async () => {
+  if (!token || !media?.getUserMedia) return;
+  const deviceId = sources.value;
+  stopPreview();
+  const request = previewRequest;
+  start.disabled = true;
+  stop.disabled = false;
+  status("Waiting for camera permission…");
+  try {
+    const camera = await media.getUserMedia({
+      video: deviceId ? { deviceId: { exact: deviceId } } : true,
+      audio: false,
+    });
+    if (request !== previewRequest) {
+      camera.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = camera;
+    camera.getVideoTracks()[0].addEventListener("ended", () => {
+      if (stream !== camera) return;
+      stopPreview();
+      status("Camera disconnected or access ended.");
+    });
+    preview.srcObject = camera;
+    await preview.play();
+    if (request !== previewRequest) return;
+    status("Live preview is on.");
+    listCameras().catch(() => {});
+  } catch (error) {
+    if (request !== previewRequest) return;
+    stopPreview();
+    const messages = {
+      NotAllowedError: "Camera access was denied. Allow camera access in your browser, then try again.",
+      NotFoundError: "No camera found. Connect a camera and try again.",
+      NotReadableError: "Could not open the camera. Check whether another app is using it.",
+      OverconstrainedError: "The selected camera is unavailable. Choose another camera.",
+    };
+    status(messages[error.name] || "Could not start the camera preview.");
+  } finally {
+    if (request === previewRequest) start.disabled = false;
+  }
+});
+
+stop.addEventListener("click", () => {
+  stopPreview();
+  status("Preview stopped.");
+});
+
+byId("logout").addEventListener("click", async () => {
+  const button = byId("logout");
+  button.disabled = true;
+  stopPreview();
+  start.disabled = true;
+  try {
+    await api("/auth/logout", "POST");
+    status("Signed out.");
+  } catch {
+    status("Camera stopped and local sign-in cleared. The server did not confirm sign-out.");
+  } finally {
+    token = "";
+    byId("account").textContent = "";
+    byId("camera").hidden = true;
+    button.hidden = true;
+    button.disabled = false;
+    login.hidden = false;
+  }
+});
+
+media?.addEventListener("devicechange", () => {
+  if (token) listCameras().catch(() => {});
+});
+window.addEventListener("pagehide", stopPreview);
+</script>
+</body>
+</html>

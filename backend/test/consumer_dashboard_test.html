@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zyravex | Consumer Dashboard</title>
+<style>
+  body { margin: 0; background: #10191e; color: #edf5f2; font: 1rem system-ui; }
+  main { max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
+  header { display: flex; justify-content: space-between; align-items: center; color: #9ee2cc; }
+  form { max-width: 26rem; }
+  label { display: block; margin: .75rem 0; }
+  input, select, button { font: inherit; padding: .55rem; border-radius: .4rem; border: 1px solid #82988f; }
+  input, select { display: block; width: 100%; box-sizing: border-box; }
+  button { background: #b6ebda; color: #112d26; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  video { display: block; width: 100%; aspect-ratio: 16/9; background: #080d10; margin: 1rem 0; }
+  #status { min-height: 1.5em; }
+  nav { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+  nav button[aria-pressed="true"] { background: #fff; }
+  article { background: #1b2a31; border-radius: .5rem; padding: 1rem; margin: .5rem 0; }
+  article p { margin: .3rem 0; }
+  dt { color: #a8c1bb; } dd { margin: .2rem 0 .8rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <strong>Zyravex</strong>
+    <button type="button" id="logout" hidden>Sign out</button>
+  </header>
+  <h1>Consumer Dashboard</h1>
+  <form id="login">
+    <h2>Consumer sign-in</h2>
+    <label>Email or mobile <input name="identifier" autocomplete="username" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button id="signin">Sign in</button>
+  </form>
+  <p id="account" hidden></p>
+  <nav id="navigation" aria-label="Dashboard sections" hidden>
+    <button type="button" data-page="camera">Cameras</button>
+    <button type="button" data-page="devices">My Devices</button>
+    <button type="button" data-page="profile">My Profile</button>
+    <button type="button" data-page="subscriptions">AI Models &amp; Subscriptions</button>
+    <button type="button" data-page="recordings">Reports &amp; Recordings</button>
+  </nav>
+  <p id="status" role="status"></p>
+  <section id="camera" aria-label="Live camera" hidden>
+    <h2>Live camera</h2>
+    <label>Camera source
+      <select id="sources"><option value="">Default camera</option></select>
+    </label>
+    <button type="button" id="start">Start preview</button>
+    <button type="button" id="stop" disabled>Stop preview</button>
+    <button type="button" id="record" disabled>Record clip</button>
+    <button type="button" id="save-clip" disabled>Stop and save clip</button>
+    <video id="preview" autoplay muted playsinline aria-label="Live camera preview"></video>
+    <p>Open this page on the device whose camera you want to use.</p>
+  </section>
+  <section id="details" hidden></section>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const login = byId("login");
+const sources = byId("sources");
+const preview = byId("preview");
+const start = byId("start");
+const stop = byId("stop");
+const media = navigator.mediaDevices;
+let token = "";
+let stream;
+let previewRequest = 0;
+let pageRequest = 0;
+let recorder;
+let recordingTimer;
+const dashboardApi = "/consumer/dashboard";
+const nav = byId("navigation");
+const details = byId("details");
+const record = byId("record");
+const saveClip = byId("save-clip");
+
+function status(message) {
+  byId("status").textContent = message;
+}
+
+async function api(path, method = "GET", body) {
+  const headers = {};
+  if (token) headers.Authorization = "Bearer " + token;
+  if (body && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
+  const response = await fetch(path, {
+    method, headers, body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined, cache: "no-store",
+  });
+  if (response.status === 204) return;
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(typeof data?.detail === "string" ? data.detail : `Request failed (HTTP ${response.status}).`);
+  }
+  return data;
+}
+
+async function listCameras() {
+  if (!media?.enumerateDevices) return;
+  const selected = stream?.getVideoTracks()[0]?.getSettings().deviceId || sources.value;
+  const cameras = (await media.enumerateDevices()).filter(device => device.kind === "videoinput");
+  sources.replaceChildren(new Option("Default camera", ""));
+  cameras.forEach((camera, index) => {
+    if (camera.deviceId) sources.add(new Option(camera.label || `Camera ${index + 1}`, camera.deviceId));
+  });
+  if ([...sources.options].some(option => option.value === selected)) sources.value = selected;
+}
+
+function stopPreview() {
+  previewRequest += 1;
+  stopRecording();
+  record.disabled = true;
+  stream?.getTracks().forEach(track => track.stop());
+  stream = undefined;
+  preview.srcObject = null;
+  stop.disabled = true;
+  start.disabled = !token || !media?.getUserMedia;
+}
+
+login.addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = byId("signin");
+  button.disabled = true;
+  status("Signing in…");
+  const body = Object.fromEntries(new FormData(login));
+  login.elements.password.value = "";
+  try {
+    token = (await api("/auth/login", "POST", body)).access_token;
+    const user = await api("/auth/me");
+    if (user.role !== "consumer") {
+      await api("/auth/logout", "POST").catch(() => {});
+      throw new Error("Sign in with a consumer account.");
+    }
+    byId("account").textContent = user.username || user.email || "Consumer account";
+    login.hidden = true;
+    navigate("camera");
+    byId("account").hidden = false;
+    nav.hidden = false;
+    byId("logout").hidden = false;
+    start.disabled = !media?.getUserMedia;
+    status(start.disabled
+      ? "Camera access requires HTTPS or localhost."
+      : "Choose a camera and select Start preview.");
+    listCameras().catch(() => {});
+  } catch (error) {
+    token = "";
+    status(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+start.addEventListener("click", async () => {
+  if (!token || !media?.getUserMedia) return;
+  const deviceId = sources.value;
+  stopPreview();
+  const request = previewRequest;
+  start.disabled = true;
+  stop.disabled = false;
+  status("Waiting for camera permission…");
+  try {
+    const camera = await media.getUserMedia({
+      video: deviceId ? { deviceId: { exact: deviceId } } : true,
+      audio: false,
+    });
+    if (request !== previewRequest) {
+      camera.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = camera;
+    camera.getVideoTracks()[0].addEventListener("ended", () => {
+      if (stream !== camera) return;
+      stopPreview();
+      status("Camera disconnected or access ended.");
+    });
+    preview.srcObject = camera;
+    await preview.play();
+    if (request !== previewRequest) return;
+    record.disabled = !window.MediaRecorder || Boolean(recorder);
+    status("Live preview is on.");
+    listCameras().catch(() => {});
+  } catch (error) {
+    if (request !== previewRequest) return;
+    stopPreview();
+    const messages = {
+      NotAllowedError: "Camera access was denied. Allow camera access in your browser, then try again.",
+      NotFoundError: "No camera found. Connect a camera and try again.",
+      NotReadableError: "Could not open the camera. Check whether another app is using it.",
+      OverconstrainedError: "The selected camera is unavailable. Choose another camera.",
+    };
+    status(messages[error.name] || "Could not start the camera preview.");
+  } finally {
+    if (request === previewRequest) start.disabled = false;
+  }
+});
+
+stop.addEventListener("click", () => {
+  stopPreview();
+  status("Preview stopped.");
+});
+
+byId("logout").addEventListener("click", async () => {
+  const button = byId("logout");
+  button.disabled = true;
+  discardRecording();
+  stopPreview();
+  start.disabled = true;
+  try {
+    await api("/auth/logout", "POST");
+    status("Signed out.");
+  } catch {
+    status("Camera stopped and local sign-in cleared. The server did not confirm sign-out.");
+  } finally {
+    token = "";
+    pageRequest += 1;
+    nav.hidden = true;
+    details.replaceChildren();
+    details.hidden = true;
+    byId("account").hidden = true;
+    byId("account").textContent = "";
+    byId("camera").hidden = true;
+    button.hidden = true;
+    button.disabled = false;
+    login.hidden = false;
+  }
+});
+
+media?.addEventListener("devicechange", () => {
+  if (token) listCameras().catch(() => {});
+});
+window.addEventListener("pagehide", () => {
+  discardRecording();
+  stopPreview();
+});
+
+function el(tag, text) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function displayDate(value) {
+  return new Date(value * 1000).toLocaleString();
+}
+
+const sectionNames = {
+  devices: "My Devices",
+  profile: "My Profile",
+  subscriptions: "AI Models & Subscriptions",
+  recordings: "Reports & Recordings",
+};
+
+async function navigate(page) {
+  const request = ++pageRequest;
+  for (const button of nav.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.page === page));
+  }
+  byId("camera").hidden = page !== "camera";
+  details.hidden = page === "camera";
+  if (page === "camera") {
+    status(stream ? "Live preview is on." : "Choose a camera and select Start preview.");
+    return;
+  }
+
+  stopPreview();
+  details.replaceChildren(el("h2", sectionNames[page]));
+  status("Loading…");
+  try {
+    const data = await api(dashboardApi + "/" + page);
+    if (request !== pageRequest) return;
+    if (page === "devices") renderDevices(data);
+    if (page === "profile") renderProfile(data);
+    if (page === "subscriptions") renderSubscriptions(data);
+    if (page === "recordings") renderRecordings(data);
+    status("");
+  } catch (error) {
+    if (request === pageRequest) status(error.message);
+  }
+}
+
+for (const button of nav.querySelectorAll("button")) {
+  button.addEventListener("click", () => navigate(button.dataset.page));
+}
+
+function renderProfile(profile) {
+  const list = el("dl");
+  const name = [profile.first_name, profile.last_name].filter(Boolean).join(" ");
+  for (const [label, value] of [
+    ["Name", name], ["Username", profile.username], ["Email", profile.email],
+    ["Mobile", profile.mobile], ["Account created", profile.created_at],
+  ]) list.append(el("dt", label), el("dd", value || "—"));
+  details.append(list);
+}
+
+function renderDevices(devices) {
+  details.append(el("p", `${devices.length} paired Zyravex cameras`));
+  const form = el("form");
+  for (const [key, title] of [["serial_number", "Device serial number"], ["pairing_code", "Pairing code"]]) {
+    const label = el("label", title);
+    const input = el("input");
+    input.name = key;
+    input.required = true;
+    input.maxLength = 100;
+    input.autocomplete = "off";
+    label.append(input);
+    form.append(label);
+  }
+  const button = el("button", "Pair Zyravex camera");
+  form.append(button);
+  details.append(form);
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    button.disabled = true;
+    try {
+      await api(dashboardApi + "/devices", "POST", Object.fromEntries(new FormData(form)));
+      if (form.isConnected) {
+        await navigate("devices");
+        if (!details.hidden && nav.querySelector('[data-page="devices"]').getAttribute("aria-pressed") === "true") {
+          status("Camera paired.");
+        }
+      }
+    } catch (error) {
+      if (form.isConnected) status(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  for (const device of devices) {
+    const card = el("article");
+    card.append(el("strong", device.name || device.model_code),
+      el("p", `Model ${device.model_code} · Serial ${device.serial_number}`));
+    details.append(card);
+  }
+}
+
+function renderSubscriptions(subscriptions) {
+  if (!subscriptions.length) details.append(el("p", "No model subscriptions."));
+  for (const plan of subscriptions) {
+    const card = el("article");
+    card.append(el("strong", plan.model_name),
+      el("p", `${plan.period} · ${plan.status}`),
+      el("p", `${displayDate(plan.starts_at)} – ${displayDate(plan.ends_at)}`));
+    details.append(card);
+  }
+}
+
+function renderRecordings(recordings) {
+  details.append(el("p", "Saved clips are available for 24 hours."));
+  if (!recordings.length) details.append(el("p", "No saved clips."));
+  for (const clip of recordings) {
+    const card = el("article");
+    const download = el("button", "Download");
+    card.append(el("strong", clip.label), el("p", `Saved ${displayDate(clip.created_at)}`), download);
+    details.append(card);
+    download.addEventListener("click", async () => {
+      download.disabled = true;
+      const session = token;
+      try {
+        const response = await fetch(dashboardApi + "/recordings/" + encodeURIComponent(clip.id) + "/download", {
+          headers: { Authorization: "Bearer " + session }, cache: "no-store",
+        });
+        if (!response.ok) throw new Error("This clip is unavailable or has expired.");
+        const blob = await response.blob();
+        if (token !== session) return;
+        const link = el("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "zyravex-" + clip.id + (blob.type === "video/mp4" ? ".mp4" : ".webm");
+        document.body.append(link);
+        link.click();
+        link.remove();
+        const url = link.href;
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) {
+        if (download.isConnected) status(error.message);
+      } finally {
+        download.disabled = false;
+      }
+    });
+  }
+}
+
+function stopRecording() {
+  clearTimeout(recordingTimer);
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+  saveClip.disabled = true;
+}
+
+function discardRecording() {
+  const current = recorder;
+  recorder = undefined;
+  clearTimeout(recordingTimer);
+  if (current && current.state !== "inactive") current.stop();
+}
+
+record.addEventListener("click", () => {
+  if (!stream || recorder) return;
+  const session = token;
+  let chunks = [];
+  let bytes = 0;
+  try {
+    const mimeType = ["video/webm", "video/mp4"].find(type => MediaRecorder.isTypeSupported(type));
+    if (!mimeType) throw new Error("This browser cannot record WebM or MP4.");
+    const current = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 1000000 });
+    recorder = current;
+    current.addEventListener("dataavailable", event => {
+      if (recorder !== current || !event.data.size) return;
+      bytes += event.data.size;
+      if (bytes > 25 * 1024 * 1024) {
+        chunks = [];
+        discardRecording();
+        record.disabled = !stream;
+        saveClip.disabled = true;
+        status("Clip discarded because it exceeded 25 MiB.");
+        return;
+      }
+      chunks.push(event.data);
+    });
+    current.addEventListener("error", () => {
+      if (recorder !== current) return;
+      discardRecording();
+      record.disabled = !stream;
+      saveClip.disabled = true;
+      status("The browser could not record this clip.");
+    });
+    current.addEventListener("stop", async () => {
+      if (recorder !== current) return;
+      clearTimeout(recordingTimer);
+      try {
+        if (!chunks.length) throw new Error("The clip was empty. Try recording for longer.");
+        const type = current.mimeType.split(";")[0];
+        const data = new FormData();
+        data.append("recording", new Blob(chunks, { type }), type === "video/mp4" ? "clip.mp4" : "clip.webm");
+        data.append("label", (stream?.getVideoTracks()[0]?.label || "Camera recording").slice(0, 120));
+        if (token !== session) return;
+        await api(dashboardApi + "/recordings", "POST", data);
+        if (token !== session) return;
+        if (nav.querySelector('[data-page="recordings"]').getAttribute("aria-pressed") === "true") {
+          await navigate("recordings");
+        }
+        if (token === session) status("Clip saved. Find it under Reports & Recordings.");
+      } catch (error) {
+        if (token === session) status(error.message);
+      } finally {
+        if (recorder === current) {
+          recorder = undefined;
+          record.disabled = !stream;
+        }
+      }
+    });
+    current.start(1000);
+    recordingTimer = setTimeout(stopRecording, 120000);
+    record.disabled = true;
+    saveClip.disabled = false;
+    status("Recording a clip. It will stop automatically after two minutes.");
+  } catch (error) {
+    recorder = undefined;
+    status(error.message);
+  }
+});
+saveClip.addEventListener("click", stopRecording);
+</script>
+</body>
+</html>
