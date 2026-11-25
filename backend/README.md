@@ -1,79 +1,100 @@
-# Zyravex hardening update
+![Zyravex banner with a camera lens illustration](docs/images/zyravex-banner.svg)
 
-This package applies to the existing FastAPI checkout with the admin, gallery,
-support, local-phone login, and consumer dashboard updates installed.
+# Zyravex
 
-## Use the update
+Zyravex brings camera access, device ownership, customer support, and catalog operations into one platform. Our vision is to let consumers manage and view their cameras from one account while giving operations teams a clear workflow for registering, testing, and publishing devices.
 
-1. Extract these files at the project root. Merge `gitignore-additions.txt` into
-   `.gitignore` and `gitattributes-additions.txt` into `.gitattributes`.
-2. Use Python 3.11 or newer with a locally created virtual environment.
-   Install dependencies with `python -m pip install -r requirements-dev.txt`.
-   Review dependencies from any extra modules in your own checkout.
-3. Back up the SQLite file and uploads, and stop Uvicorn. From the project root run
-   `python apply_zyravex_fixes.py` to check whether the targeted edits match.
-   The script checks every source file before writing. If it reports a mismatch,
-   compare that function with your local version.
-4. Run `python apply_zyravex_fixes.py --apply`.
-5. Run `python -m backend.api.login_security` to add login state and enable WAL on
-   the existing database. This assumes the application's existing migrations
-   have already been run.
-6. Run `python -m unittest discover -s tests -p test_hardening.py -v`, then start
-   `python -m uvicorn backend.main:app --reload --host 127.0.0.1`.
+**Project stage** · Local integration and testing. The two hardening tests passed on Windows. End-to-end verification of the running application is pending.
 
-## Login and unlock
+## Product and delivery update
 
-Login reserves an attempt against a browser cookie and an IP budget before phone
-lookup or hashing. Six attempts trigger a six-minute cooldown. After that, the
-client has three more attempts. Nine failures against the same resolved account
-lock new sign-ins. A successful sign-in clears its account streak and the browser
-counter. The IP budget can affect users sharing a network. Set trusted proxy
-configuration correctly if using a reverse proxy.
+| Area | Current implementation | Upcoming work |
+|---|---|---|
+| Consumer dashboard | Local camera preview, device pairing, profile, subscription status, downloadable clips | Cross-device live viewing and continuous recording |
+| Device operations | Device registration, testing, product publishing, catalog photo galleries, claimed-device deletion protection | Broader hardware integration |
+| Accounts and support | Sign-in, delegated roles, admin account management, ticket review and replies | Organization-level isolation and production account setup |
+| AI models | Subscription records and an active model-access check | Subscription enforcement at the inference endpoint when inference is built |
 
-A superadmin can grant `security.unlock` through the existing role controls.
-The unlock endpoint is `POST /admin/manage/users/{user_id}/unlock-login`.
-Keep a separate authorized administrator account available for recovery.
-Unlocking the account does not reset active browser/IP cooldowns.
+## Technology stack
 
-## Data handling
+| Layer | Technologies |
+|---|---|
+| API | Python 3.11+, FastAPI, Pydantic, Uvicorn |
+| Browser interface | HTML, CSS, vanilla JavaScript |
+| Camera and clip capture | Browser MediaDevices and MediaRecorder APIs |
+| Data and media | SQL, SQLite, local filesystem for uploads and recordings |
+| Validation and tests | Pillow, phonenumbers, unittest, FastAPI TestClient |
 
-- New sign-ins stop for deleted users. Account deletion releases email,
-  username, and mobile and replaces the password hash. It preserves the
-  account ID for relational history, including ticket content and recordings.
-- Deletion of a claimed device returns 409. Unclaimed devices remain subject to
-  the existing linked-listing deletion behavior.
-- Whole request caps are 64 KiB for ordinary requests, 6 MiB for general
-  multipart, 32 MiB for catalog/device uploads, and 26 MiB for recordings.
-  Existing file-size checks still apply. Recording quotas are 250 MiB and 100
-  clips per consumer. Schedule `python -m backend.api.consumer_dashboard` under
-  the app's service account to run expiry cleanup periodically.
-- The model-access endpoint checks active subscriptions. The actual AI
-  inference endpoint must call the same `require_active_subscription` helper
-  when inference is implemented.
+```mermaid
+flowchart LR
+    A["Consumer dashboard"] --> C["FastAPI"]
+    B["Admin dashboard"] --> C
+    C --> D["SQLite"]
+    C --> E["Media files"]
+```
 
-## Stop tracking runtime data
+Live preview runs in the browser. FastAPI receives a clip when the consumer saves it. Pairing links a physical device to its consumer account.
 
-Review tracked runtime paths using:
+## Local setup
+
+Apply this update to the existing FastAPI checkout with the admin, gallery, support, local-phone login, and consumer dashboard modules installed and migrated.
+
+1. Activate your local Python virtual environment and install dependencies.
+
+   ```powershell
+   python -m pip install -r requirements-dev.txt
+   ```
+
+   The Windows test environment required `httpx2` for its installed Starlette version. If your dev requirements still list `httpx`, update them to match your test environment.
+
+2. Back up SQLite and uploads, then stop Uvicorn. Run the first command from the project root to check the patch. Apply it only if that check succeeds.
+
+   ```powershell
+   python .\backend\apply_zyravex_fixes.py
+   python .\backend\apply_zyravex_fixes.py --apply
+   python -m backend.api.login_security
+   ```
+
+   Use `.\apply_zyravex_fixes.py` if the script is at the repository root. The login migration adds lockout state and enables SQLite WAL.
+
+3. Run the tests and start the API from the project root.
+
+   ```powershell
+   python -m unittest discover -s .\backend\test -p test_hardening.py -v
+   python -m uvicorn backend.main:app --reload --host 127.0.0.1
+   ```
+
+   For the original ZIP layout with a root `tests` directory, use `-s .\tests`.
+
+[Admin test dashboard](http://127.0.0.1:8000/test/admin_management_test.html) · [Consumer test dashboard](http://127.0.0.1:8000/test/consumer_dashboard_test.html) · [Local API documentation](http://127.0.0.1:8000/docs)
+
+## Hardening update
+
+- **Login and recovery.** The browser and IP budgets apply before phone lookup or password hashing. Six attempts trigger a six-minute cooldown followed by three retry attempts. Nine failures against the same resolved account lock new sign-ins. A successful sign-in clears the account streak and browser counter. Users sharing an IP also share its budget. Configure trusted proxies if a reverse proxy is in use.
+- **Account unlock.** A superadmin or a role with `security.unlock` can call `POST /admin/manage/users/{user_id}/unlock-login`. Keep a separate authorized administrator account for recovery. Unlocking leaves active browser and IP cooldowns in effect.
+- **Account and device changes.** Deactivation revokes sessions and releases contact details for reuse while retaining the account ID and linked history. Deleting a claimed device returns `409`. Deleting an unclaimed device can also remove its linked listing.
+- **Request limits.** Ordinary requests are capped at 64 KiB, general multipart requests at 6 MiB, catalog and device uploads at 32 MiB, and recording uploads at 26 MiB. Existing per-file limits also apply.
+- **Recordings.** Clips have a 25 MiB limit and a 24-hour download window. Each consumer can store up to 250 MiB and 100 clips. For periodic expiry cleanup, schedule `python -m backend.api.consumer_dashboard` under the app’s service account.
+
+## Repository hygiene
+
+Merge the supplied ignore and line-ending rules into the root `.gitignore` and `.gitattributes`. Keep local virtual environments, environment files, databases, and uploads out of commits.
 
 ```powershell
 git ls-files -- backend/database/data/ backend/uploads/
 ```
 
-If the listed directories contain only runtime data, remove them from the Git
-index while retaining the local files:
+If those directories contain only runtime files, remove them from tracking while retaining them on disk:
 
 ```powershell
 git rm -r --cached --ignore-unmatch -- backend/database/data/ backend/uploads/
 git status --short
 ```
 
-Inspect for tracked `.venv` files and any runtime files outside those folders.
-Commit the ignore changes and index removals after review. This update does
-not rewrite commit history.
+Review the staged changes before committing. This leaves earlier Git commits intact.
 
-## Verification scope
+## Verification and release priorities
 
-The bundled tests use temporary SQLite and a stub login identity. Run application
-smoke tests against a local test database after applying. A full migration
-runner, full dependency lock, standalone phone lookup index, and the latest
-password/session service changes require the current full source tree.
+The two automated tests exercise login cooldown and unlock, and oversized request handling, using temporary SQLite and test authentication. Run a smoke test against a disposable database to verify the account, catalog, support, and device flows through the running API.
+
+Before public deployment, complete password setup and reset validation, fix persistent sessions on a fresh database, restrict development routes, enforce organization boundaries, and consolidate migrations. A full dependency lock and indexed local-phone lookup are also open.
