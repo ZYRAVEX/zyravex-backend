@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 290" role="img" aria-labelledby="title">
+<title id="title">Zyravex connected cameras and device management</title>
+<defs><linearGradient id="bg"><stop stop-color="#101a27"/><stop offset="1" stop-color="#153b42"/></linearGradient></defs>
+<rect width="1200" height="290" rx="28" fill="url(#bg)"/>
+<g fill="none" stroke="#8ce8d4" stroke-width="4"><rect x="875" y="70" width="230" height="150" rx="30"/><circle cx="990" cy="145" r="51"/><circle cx="990" cy="145" r="28" fill="#215953"/><circle cx="1072" cy="99" r="5" fill="#8ce8d4"/></g>
+<text x="72" y="140" fill="#f4fafb" font-family="system-ui,sans-serif" font-weight="700" font-size="82">Zyravex</text>
+<text x="76" y="192" fill="#addbd2" font-family="system-ui,sans-serif" font-size="26">Connected cameras and device management</text>
+</svg>
