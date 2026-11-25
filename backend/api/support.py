@@ -374,6 +374,10 @@ def create_ticket(
     if not subject or not description:
         raise HTTPException(status_code=422, detail="Enter a subject and description.")
 
+    with closing(connect_db(read_only=True)) as db:
+        if can_handle_support(db, user):
+            raise HTTPException(403, "Support agents cannot create tickets.")
+
     attachment = read_ticket_image(image) if image is not None else None
     requester_id = user["id"]
 
@@ -517,6 +521,9 @@ def review_ticket(
         db.execute("BEGIN IMMEDIATE")
         require_support_access(db, user)
         ticket = find_visible_ticket(db, ticket_id, user)
+
+        if ticket["requester_id"] == user["id"]:
+            raise HTTPException(403, "You cannot review your own ticket.")
 
         if ticket["review_status"] != "pending":
             raise HTTPException(status_code=409, detail="Ticket already reviewed.")

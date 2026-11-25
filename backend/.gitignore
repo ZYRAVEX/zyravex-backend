@@ -1,15 +1,30 @@
 # Python virtual environments
 .venv/
-.venv-314/
+.venv-*/
+venv/
 
-# Python cache
+# Python and test caches
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
 
-# Local environment variables
+# Local environment variables and secrets
 .env
 .env.*
 !.env.example
 
-# Local SQLite database and runtime files
-backend/database/data/
+# Local SQLite databases and sidecar files
+/backend/database/data/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+
+# Runtime uploads, including ticket images and recordings
+/backend/uploads/

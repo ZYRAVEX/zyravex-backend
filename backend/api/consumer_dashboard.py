@@ -16,6 +16,8 @@ router = APIRouter(tags=["Consumer Dashboard"])
 RECORDING_ROOT = Path(__file__).resolve().parents[1] / "uploads" / "consumer_recordings"
 DAY_SECONDS = 24 * 60 * 60
 MAX_RECORDING_BYTES = 25 * 1024 * 1024
+RECORDING_QUOTA_BYTES = 250 * 1024 * 1024
+RECORDING_QUOTA_COUNT = 100
 VIDEO_TYPES = {"video/webm": ".webm", "video/mp4": ".mp4"}
 
 
@@ -165,6 +167,25 @@ def grant_subscription(user_id: RecordId, body: Subscription):
         return {"id": result.lastrowid}
 
 
+def require_active_subscription(actor, model_name: str):
+    user_id = consumer_id(actor)
+    now = timestamp()
+    with connection() as db:
+        active = db.execute(
+            "SELECT 1 FROM consumer_model_subscriptions "
+            "WHERE user_id=? AND model_name=? AND starts_at<=? AND ends_at>?",
+            (user_id, model_name, now, now),
+        ).fetchone()
+    if active is None:
+        raise HTTPException(403, "An active subscription for this model is required.")
+
+
+@router.get("/consumer/dashboard/models/{model_name}/access")
+def model_access(model_name: str, actor: SignedIn):
+    require_active_subscription(actor, model_name)
+    return {"allowed": True}
+
+
 @router.get("/consumer/dashboard/subscriptions")
 def subscriptions(actor: SignedIn):
     now = timestamp()
@@ -235,6 +256,12 @@ def save_recording(
             written = True
             output.write(content)
         with connection(write=True) as db:
+            count, used_bytes = db.execute(
+                "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM consumer_recordings WHERE user_id=?",
+                (user_id,),
+            ).fetchone()
+            if count >= RECORDING_QUOTA_COUNT or used_bytes + len(content) > RECORDING_QUOTA_BYTES:
+                raise HTTPException(409, "Your recording storage quota is full.")
             db.execute("INSERT INTO consumer_recordings VALUES (?, ?, ?, ?, ?, ?)",
                        (recording_id, user_id, label.strip() or "Camera recording",
                         media_type, len(content), timestamp()))

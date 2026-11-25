@@ -3,7 +3,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
+from backend.api.login_security import router as login_security_router
+from backend.api.request_limits import RequestBodyLimits, HTTPException
 from fastapi.responses import FileResponse
 
 from backend.api import device_workflow
@@ -48,6 +50,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Zyravex API", lifespan=lifespan)
+
+app.add_middleware(RequestBodyLimits)
+app.include_router(login_security_router)
 
 app.include_router(auth_router)
 app.include_router(roles_router)

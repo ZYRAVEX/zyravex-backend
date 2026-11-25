@@ -205,7 +205,7 @@ def add_user(body: CreateUser):
             if organization is None:
                 raise HTTPException(422, "Choose an existing organization.")
 
-            role = "operator"
+            role = "admin" if "account_scope" in known else "operator"
             scope = "organization"
 
         fields = {
@@ -260,13 +260,14 @@ def update_user(user_id: RecordId, body: Profile, actor: SignedIn):
                 UPDATE users
                 SET username = ?,
                     email = ?,
-                    mobile = ?,
+                    mobile = CASE WHEN ? THEN ? ELSE mobile END,
                     password_hash = COALESCE(?, password_hash)
                 WHERE id = ?
                 """,
                 (
                     body.username.lower(),
                     body.email.lower(),
+                    "mobile" in body.model_fields_set,
                     mobile_value(body.mobile),
                     new_hash,
                     user_id,
@@ -289,6 +290,20 @@ def delete_user(user_id: RecordId):
         if user_record(db, user_id)["role"] == "superadmin":
             raise HTTPException(403, "Superadmin accounts cannot be deleted here.")
 
+        from secrets import token_hex
+
+        marker = token_hex(20)
+        fields = {
+            "email": f"deleted-{marker}@deleted.invalid",
+            "username": "deleted_" + marker,
+            "mobile": None,
+            "password_hash": "!deleted",
+        }
+        for name in ("first_name", "last_name"):
+            if name in columns(db, "users"):
+                fields[name] = "Deleted"
+        assignments = ", ".join(f"{name}=?" for name in fields)
+        db.execute(f"UPDATE users SET {assignments} WHERE id=?", (*fields.values(), user_id))
         db.execute("INSERT OR IGNORE INTO disabled_accounts VALUES (?)", (user_id,))
         revoke_sessions(db, user_id)
         db.execute("DELETE FROM workflow_role_members WHERE user_id = ?", (user_id,))
@@ -346,6 +361,15 @@ def delete_device(device_id: RecordId):
     with connection(write=True) as db:
         device_record(db, device_id)
 
+        claims_table = db.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='consumer_camera_claims'"
+        ).fetchone()
+        if claims_table and db.execute(
+            "SELECT 1 FROM consumer_camera_claims WHERE device_id=? AND owner_id IS NOT NULL",
+            (device_id,),
+        ).fetchone():
+            raise HTTPException(409, "A consumer-owned device cannot be deleted.")
+
         paths = [
             device_image_path(row["kind"], row["filename"])
             for row in db.execute(
@@ -393,7 +417,7 @@ def edit_catalog(
     actor: SignedIn,
     name: Annotated[str, Form(min_length=1, max_length=120)],
     description: Annotated[str, Form(max_length=2000)] = "",
-    price_minor: Annotated[int, Form(ge=0, le=2**63 - 1)] = 0,
+    price_minor: Annotated[int | None, Form(ge=0, le=2**63 - 1)] = None,
     product_images: Annotated[list[UploadFile] | None, File()] = None,
     pcb_image: Annotated[UploadFile | None, File()] = None,
     enclosure_image: Annotated[UploadFile | None, File()] = None,
@@ -418,7 +442,7 @@ def edit_catalog(
         listing = db.execute(
             """
             UPDATE catalog_products
-            SET name = ?, description = ?, price_minor = ?
+            SET name = ?, description = ?, price_minor = COALESCE(?, price_minor)
             WHERE approved_device_id = ?
             RETURNING model_code, name, description, price_minor
             """,

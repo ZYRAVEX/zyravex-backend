@@ -16,8 +16,8 @@ from backend.database.init_db import DB_PATH
 
 router = APIRouter(tags=["Device Workflow"])
 SignedIn = Annotated[dict, Depends(current_user)]
-Permission = Literal["device.register", "device.test", "catalog.publish", "catalog.edit", "support.handle"]
-PERMISSIONS = ("device.register", "device.test", "catalog.publish", "catalog.edit", "support.handle")
+Permission = Literal["device.register", "device.test", "catalog.publish", "catalog.edit", "support.handle", "security.unlock"]
+PERMISSIONS = ("device.register", "device.test", "catalog.publish", "catalog.edit", "support.handle", "security.unlock")
 SQLITE_MAX = 2**63 - 1
 RecordId = Annotated[int, Path(ge=1, le=SQLITE_MAX)]
 AdminOnly = [Depends(require_superadmin)]
@@ -32,7 +32,7 @@ class Role(Input):
 
 
 class Grants(Input):
-    permissions: set[Permission] = Field(max_length=5)
+    permissions: set[Permission] = Field(max_length=6)
 
 
 class Registration(Input):
@@ -234,7 +234,7 @@ def device_record(db, device_id):
 def list_devices(user: SignedIn, limit: Annotated[int, Query(ge=1, le=100)] = 25,
                  offset: Annotated[int, Query(ge=0, le=SQLITE_MAX)] = 0):
     with connection() as db:
-        if not (permissions_for(db, user["id"]) - {"support.handle"}):
+        if not (permissions_for(db, user["id"]) - {"support.handle", "security.unlock"}):
             raise HTTPException(403, "Device workflow access required.")
         return [dict(row) for row in db.execute(
             "SELECT * FROM factory_devices ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset)
@@ -314,7 +314,7 @@ def register_device_with_images(
 @router.get("/device-workflow/devices/{device_id}/images/{kind}")
 def get_device_photo(device_id: RecordId, kind: Literal["pcb", "enclosure", "assembled"], user: SignedIn):
     with connection() as db:
-        if not (permissions_for(db, user["id"]) - {"support.handle"}):
+        if not (permissions_for(db, user["id"]) - {"support.handle", "security.unlock"}):
             raise HTTPException(403, "Device workflow access required.")
         image = db.execute("""
             SELECT filename, media_type FROM factory_device_image_files
@@ -335,7 +335,7 @@ def get_device_photo(device_id: RecordId, kind: Literal["pcb", "enclosure", "ass
 @router.get("/device-workflow/devices/{device_id}/tests")
 def list_tests(device_id: RecordId, user: SignedIn):
     with connection() as db:
-        if not (permissions_for(db, user["id"]) - {"support.handle"}):
+        if not (permissions_for(db, user["id"]) - {"support.handle", "security.unlock"}):
             raise HTTPException(403, "Device workflow access required.")
         device_record(db, device_id)
         return [dict(row) for row in db.execute(

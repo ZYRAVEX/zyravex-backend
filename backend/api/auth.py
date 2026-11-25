@@ -4,7 +4,7 @@ from contextlib import closing
 from typing import Annotated
 
 import phonenumbers
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from backend.database.init_db import DB_PATH
@@ -114,16 +114,30 @@ def resolve_login_identifier(identifier: str) -> str:
 
 
 @router.post("/login", response_model=LoginResponse)
-def login_route(body: LoginRequest, response: Response) -> LoginResponse:
-    identifier = resolve_login_identifier(body.identifier)
-    token = login(identifier, body.password.get_secret_value())
+def login_route(body: LoginRequest, response: Response, request: Request) -> LoginResponse:
+    from backend.api import login_security
 
-    if token is None:
-        raise HTTPException(status_code=401, detail="Invalid credentials.")
-
-    if active_session_user(token) is None:
-        revoke_session(token)
-        raise HTTPException(status_code=401, detail="Invalid credentials.")
+    keys = login_security.client_keys(request, response)
+    try:
+        login_security.reserve(keys)
+        identifier = resolve_login_identifier(body.identifier)
+        user_id = login_security.account_for(identifier)
+        login_security.check_account(user_id)
+        token = login(identifier, body.password.get_secret_value())
+        user = active_session_user(token) if token is not None else None
+        if user is None:
+            if token is not None:
+                revoke_session(token)
+            login_security.settle(keys, user_id, success=False)
+            raise HTTPException(status_code=401, detail="Invalid credentials.")
+        try:
+            login_security.settle(keys, user["id"], success=True)
+        except HTTPException:
+            revoke_session(token)
+            raise
+    except HTTPException as exc:
+        exc.headers = {**(exc.headers or {}), "Set-Cookie": response.headers["set-cookie"]}
+        raise
 
     response.headers["Cache-Control"] = "no-store"
     return LoginResponse(access_token=token, expires_in=SESSION_LIFETIME)
