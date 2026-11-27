@@ -1,6 +1,7 @@
 """Mount the Zyravex PWA and publish owner-scoped operational diagnostics."""
 
 import hashlib
+import re
 import secrets
 import shutil
 import sqlite3
@@ -11,10 +12,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from backend.api.device_workflow import AdminOnly, RecordId, SignedIn, connection
 from backend.database.init_db import DB_PATH
+from backend.services.create_superadmin import hash_password, normalize_mobile, verify_password
 
 router = APIRouter(tags=["Zyravex web app"])
 START = time.monotonic()
@@ -23,6 +25,9 @@ HEARTBEAT_TIMEOUT = 120
 
 
 def install(app):
+    from backend.api import social_auth
+
+    app.include_router(social_auth.router)
     app.include_router(router)
     app.mount("/app", StaticFiles(directory=WEB_ROOT, html=True), name="zyravex-webapp")
 
@@ -38,6 +43,124 @@ def migrate():
                 firmware TEXT
             )
         """)
+
+
+class ConsumerSignup(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    first_name: str = Field(min_length=1, max_length=80)
+    last_name: str = Field(min_length=1, max_length=80)
+    username: str = Field(min_length=3, max_length=40, pattern=r"^[a-zA-Z0-9_]+$")
+    email: str = Field(min_length=3, max_length=254)
+    mobile: str = Field(min_length=1, max_length=32)
+    country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+    password: SecretStr
+
+
+def account_mobile(value, country):
+    try:
+        if country is None:
+            return normalize_mobile(value)
+        import phonenumbers
+
+        if country not in phonenumbers.SUPPORTED_REGIONS or not re.fullmatch(r"[0-9 ()-]+", value):
+            raise ValueError("Select a country and enter the local mobile number.")
+        try:
+            number = phonenumbers.parse(value, country)
+        except phonenumbers.NumberParseException as exc:
+            raise ValueError("Enter a valid local mobile number.") from exc
+        if number.country_code != phonenumbers.country_code_for_region(country) or not phonenumbers.is_possible_number(number):
+            raise ValueError("Enter a valid mobile number for the selected country.")
+        return phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/webapp/signup", status_code=201)
+def signup(body: ConsumerSignup, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    email = body.email.lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(422, "Enter a valid email address.")
+    mobile = account_mobile(body.mobile, body.country)
+    password = body.password.get_secret_value()
+    if not password.strip():
+        raise HTTPException(422, "Enter a password that is not blank.")
+    password_hash = hash_password(password)
+    try:
+        with connection(write=True) as db:
+            cols = {column["name"] for column in db.execute("PRAGMA table_info(users)")}
+            if not {"first_name", "last_name", "username", "account_scope"}.issubset(cols):
+                raise HTTPException(503, "Run the existing consumer account migration first.")
+            db.execute("""
+                INSERT INTO users(first_name, last_name, username, email, mobile,
+                                  password_hash, role, account_scope, organization_id)
+                VALUES (?, ?, ?, ?, ?, ?, 'consumer', 'personal', NULL)
+            """, (body.first_name, body.last_name, body.username.lower(), email, mobile, password_hash))
+    except sqlite3.IntegrityError as exc:
+        if exc.sqlite_errorcode in (sqlite3.SQLITE_CONSTRAINT_UNIQUE, sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY):
+            raise HTTPException(409, "Username, email, or mobile is already in use.") from exc
+        raise
+    return {"role": "consumer"}
+
+
+@router.get("/webapp/country-codes")
+def country_codes():
+    import phonenumbers
+
+    return [
+        {"region": region, "code": phonenumbers.country_code_for_region(region)}
+        for region in sorted(phonenumbers.SUPPORTED_REGIONS)
+    ]
+
+
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    first_name: str = Field(min_length=1, max_length=80)
+    last_name: str = Field(min_length=1, max_length=80)
+    username: str = Field(min_length=3, max_length=40, pattern=r"^[a-zA-Z0-9_]+$")
+    email: str = Field(min_length=3, max_length=254)
+    mobile: str = Field(min_length=1, max_length=32)
+    country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+    current_password: SecretStr
+
+
+@router.put("/webapp/profile")
+def update_profile(body: ProfileUpdate, actor: SignedIn, response: Response):
+    if actor["role"] != "consumer":
+        raise HTTPException(403, "A consumer account is required.")
+    response.headers["Cache-Control"] = "no-store"
+    email = body.email.lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(422, "Enter a valid email address.")
+    mobile = account_mobile(body.mobile, body.country)
+
+    with connection() as db:
+        row = db.execute("SELECT password_hash FROM users WHERE id=? AND role='consumer'",
+                         (actor["id"],)).fetchone()
+    if row is None or not verify_password(body.current_password.get_secret_value(), row["password_hash"]):
+        raise HTTPException(403, "Current password is incorrect.")
+
+    try:
+        with connection(write=True) as db:
+            previous = db.execute(
+                "SELECT email, mobile FROM users WHERE id=? AND role='consumer' AND password_hash=?",
+                (actor["id"], row["password_hash"]),
+            ).fetchone()
+            if previous is None:
+                raise HTTPException(409, "Account changed. Refresh the page and try again.")
+            db.execute("""
+                UPDATE users SET first_name=?, last_name=?, username=?, email=?, mobile=? WHERE id=?
+            """, (body.first_name, body.last_name, body.username.lower(), email, mobile, actor["id"]))
+            if (previous["email"], previous["mobile"]) != (email, mobile):
+                for table in ("password_reset_tokens", "password_setup_tokens"):
+                    if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",
+                                  (table,)).fetchone():
+                        db.execute(f"DELETE FROM {table} WHERE user_id=?", (actor["id"],))
+    except sqlite3.IntegrityError as exc:
+        if exc.sqlite_errorcode in (sqlite3.SQLITE_CONSTRAINT_UNIQUE, sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY):
+            raise HTTPException(409, "Username, email, or mobile is already in use.") from exc
+        raise
+    return {"username": body.username.lower(), "email": email, "mobile": mobile}
 
 
 def digest(token):
@@ -149,4 +272,7 @@ def heartbeat(
 
 
 if __name__ == "__main__":
+    from backend.api import social_auth
+
     migrate()
+    social_auth.migrate()

@@ -5,8 +5,9 @@ from urllib.parse import quote
 
 from fastapi import FastAPI
 from backend.api.login_security import router as login_security_router
-from backend.api.request_limits import RequestBodyLimits, HTTPException
+from backend.api.request_limits import RequestBodyLimits
 from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException
 
 from backend.api import device_workflow
 from backend.api.auth import router as auth_router
@@ -17,6 +18,7 @@ from backend.api.support import router as support_router
 from backend.api_inventory import update_api_inventory
 from backend.api.admin_management import router as admin_management_router
 from backend.api.consumer_dashboard import router as consumer_dashboard_router
+from backend.api.webapp import install as install_webapp
 
 
 TEST_DIR = Path(__file__).resolve().parent / "test"
@@ -62,6 +64,7 @@ app.include_router(support_router)
 app.include_router(device_workflow.router)
 app.include_router(admin_management_router)
 app.include_router(consumer_dashboard_router)
+install_webapp(app)
 
 
 @app.get("/health")
