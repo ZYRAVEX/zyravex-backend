@@ -1,0 +1,34 @@
+.pricing .page-head{text-align:center}
+.pricing .page-head h1{margin-inline:auto;max-width:22ch}
+.pricing .lede{margin-inline:auto}
+
+/* Monthly / Annual switch with sliding thumb */
+.billing{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;margin-top:1.6rem;padding:5px;border-radius:99px;background:#E7E9F6}
+.billing .thumb{position:absolute;top:5px;bottom:5px;left:5px;width:calc(50% - 5px);border-radius:99px;background:#fff;box-shadow:0 2px 8px rgba(15,21,55,.18);transition:transform .35s cubic-bezier(.3,.9,.3,1.1)}
+[data-period=annual] .billing .thumb{transform:translateX(100%)}
+.billing button{position:relative;background:transparent;color:var(--muted);border:0;border-radius:99px;padding:.65rem 1.2rem;box-shadow:none;white-space:nowrap}
+.billing button:hover{background:transparent;transform:none;box-shadow:none;color:var(--ink)}
+.billing button[aria-checked=true]{color:var(--ink)}
+.billing em{font-style:normal;font-size:.78rem;margin-left:.35rem;padding:.12rem .5rem;border-radius:99px;background:#D8F5E9;color:#0A6B49}
+
+.plans{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;padding-block:1rem 3rem;align-items:stretch}
+.plan{position:relative;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:1.7rem 1.5rem;transition:transform .3s,box-shadow .3s}
+.plan:hover{transform:translateY(-6px);box-shadow:var(--shadow)}
+.plan.popular{border:2px solid var(--violet);box-shadow:0 30px 60px -30px rgba(91,77,245,.55)}
+.ribbon{position:absolute;top:-.8rem;left:1.5rem;padding:.2rem .75rem;border-radius:99px;background:var(--violet);color:#fff;font-size:.8rem;font-weight:700}
+.plan h2{font-size:1.5rem;margin-bottom:.2rem}
+.plan-tagline{min-height:3em;margin-bottom:.6rem}
+.price{display:flex;align-items:baseline;gap:.4rem;margin-top:.4rem}
+.amount{font:700 2.6rem/1 var(--font-display);letter-spacing:-.04em;color:var(--text)}
+.amount.tick{animation:tick .45s cubic-bezier(.2,.9,.3,1.2)}
+.per{color:var(--muted);font-size:.95rem}
+.bill-note{font-size:.88rem;min-height:2.6em;margin:.4rem 0 1rem}
+.plan ul{list-style:none;padding:0;margin:1.5rem 0 0;display:grid;gap:.7rem;color:var(--text)}
+.plan li{display:flex;gap:.6rem;align-items:flex-start}
+.plan li .icon{color:var(--green);margin-top:.15rem}
+@keyframes tick{from{opacity:0;transform:translateY(.5em)}to{opacity:1;transform:none}}
+
+.compare,.faq{padding-block:2rem 3rem}
+.compare h2,.faq h2{margin-bottom:1.2rem}
+@media(max-width:1000px){.plans{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.plans{grid-template-columns:1fr}.plan-tagline{min-height:0}}

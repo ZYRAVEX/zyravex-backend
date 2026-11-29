@@ -1,14 +1,84 @@
 "use strict";
-const cacheName = "zyravex-shell-v7";
-const assets = ["./","./index.html","./styles.css","./app.js","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png","./icons/maskable-512.png"];
-const urls = new Set(assets.map(path=>new URL(path,self.registration.scope).href));
-self.addEventListener("install",event=>{
-  event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(assets)));
+// Bump the version whenever you change any file listed below.
+const cacheName = "zyravex-shell-v8";
+const assets = /* ASSETS:START */ [
+  "./assets/fonts/bricolage-grotesque-latin-wght-normal.woff2",
+  "./assets/fonts/figtree-latin-wght-normal.woff2",
+  "./assets/img/camera.svg",
+  "./css/animations.css",
+  "./css/base.css",
+  "./css/components.css",
+  "./css/layout.css",
+  "./css/tokens.css",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/maskable-512.png",
+  "./js/components/footer.js",
+  "./js/components/install-dialog.js",
+  "./js/components/navbar.js",
+  "./js/components/password-toggle.js",
+  "./js/components/social-buttons.js",
+  "./js/config.js",
+  "./js/core/api.js",
+  "./js/core/dom.js",
+  "./js/core/format.js",
+  "./js/core/icons.js",
+  "./js/core/notify.js",
+  "./js/core/reveal.js",
+  "./js/core/router.js",
+  "./js/core/state.js",
+  "./js/main.js",
+  "./js/services/countries.js",
+  "./js/services/install-state.js",
+  "./js/services/session.js",
+  "./js/services/subscribe.js",
+  "./manifest.webmanifest",
+  "./pages/_shared/auth-layout.js",
+  "./pages/_shared/auth.css",
+  "./pages/catalog/catalog.css",
+  "./pages/catalog/coming-soon.js",
+  "./pages/catalog/index.js",
+  "./pages/catalog/products.js",
+  "./pages/dashboard/dashboard.css",
+  "./pages/dashboard/index.js",
+  "./pages/dashboard/shared.js",
+  "./pages/dashboard/views/cameras.js",
+  "./pages/dashboard/views/catalog.js",
+  "./pages/dashboard/views/devices.js",
+  "./pages/dashboard/views/fleet.js",
+  "./pages/dashboard/views/health.js",
+  "./pages/dashboard/views/overview.js",
+  "./pages/dashboard/views/profile.js",
+  "./pages/dashboard/views/recordings.js",
+  "./pages/dashboard/views/server.js",
+  "./pages/dashboard/views/subscriptions.js",
+  "./pages/dashboard/views/support.js",
+  "./pages/dashboard/views/users.js",
+  "./pages/home/hero-scene.js",
+  "./pages/home/home.css",
+  "./pages/home/index.js",
+  "./pages/pricing/index.js",
+  "./pages/pricing/plans.js",
+  "./pages/pricing/pricing.css",
+  "./pages/signin/index.js",
+  "./pages/signin/signin.css",
+  "./pages/signup/index.js",
+  "./pages/signup/signup.css"
+] /* ASSETS:END */;
+const scope = self.registration.scope;
+self.addEventListener("install", event => {
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(["./", "./index.html", ...assets])));
+  self.skipWaiting();
 });
-self.addEventListener("activate",event=>{
-  event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith("zyravex-shell-")&&key!==cacheName).map(key=>caches.delete(key)))));
+self.addEventListener("activate", event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("zyravex-shell-") && key !== cacheName).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
-self.addEventListener("fetch",event=>{
-  if (event.request.method !== "GET" || !urls.has(event.request.url)) return;
-  event.respondWith(fetch(event.request).catch(()=>caches.match(event.request).then(response=>response || Response.error())));
+// Network first, fall back to the cached app shell when offline. Only files under /app/ are touched; API calls are never cached.
+self.addEventListener("fetch", event => {
+  const { request } = event;
+  if (request.method !== "GET" || !request.url.startsWith(scope)) return;
+  event.respondWith(fetch(request).then(response => {
+    if (response.ok) { const copy = response.clone(); caches.open(cacheName).then(cache => cache.put(request, copy)); }
+    return response;
+  }).catch(() => caches.match(request).then(hit => hit || (request.mode === "navigate" ? caches.match("./index.html") : Response.error()))));
 });

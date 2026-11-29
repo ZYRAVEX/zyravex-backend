@@ -1,0 +1,45 @@
+/* ---------- site header ---------- */
+#site-header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.86);backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid transparent;transition:border-color .25s,box-shadow .25s}
+#site-header.scrolled{border-color:var(--line);box-shadow:0 8px 24px -18px rgba(15,21,55,.5)}
+.nav-inner{width:min(100% - 2rem,var(--max));margin-inline:auto;height:var(--header-h);display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.brand{display:inline-flex;align-items:center;gap:.6rem;color:var(--text);text-decoration:none;font:700 1.3rem/1 var(--font-display);letter-spacing:-.03em}
+.on-dark .brand{color:#fff}
+.primary-nav{display:flex;align-items:center;gap:1.5rem;flex:1;justify-content:space-between;margin-left:2rem}
+.nav-links,.nav-actions{display:flex;align-items:center;gap:.35rem}
+.nav-links a,.nav-signin{color:var(--muted);text-decoration:none;font-weight:600;padding:.5rem .85rem;border-radius:10px;position:relative;transition:color .2s,background .2s}
+.nav-links a:hover,.nav-signin:hover{color:var(--ink);background:var(--violet-l)}
+.nav-links a[aria-current=page]{color:var(--violet-d)}
+.nav-links a[aria-current=page]::after{content:"";position:absolute;left:.85rem;right:.85rem;bottom:.15rem;height:2px;border-radius:2px;background:var(--violet)}
+.nav-actions{gap:.5rem}
+.nav-toggle{display:none;padding:.5rem;background:transparent;color:var(--ink);border-color:var(--line)}
+.nav-toggle:hover{background:var(--violet-l);box-shadow:none}
+
+/* ---------- footer ---------- */
+#site-footer{background:var(--ink);color:#B4BAE6;margin-top:4rem}
+.footer-grid{width:min(100% - 2rem,var(--max));margin-inline:auto;padding:3.2rem 0 2rem;display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:2rem}
+.footer-brand p{max-width:34ch;margin-top:.9rem;color:#B4BAE6}
+#site-footer h3{font:700 .95rem var(--font-display);color:#fff;margin-bottom:.8rem}
+#site-footer nav{display:grid;gap:.45rem;align-content:start}
+#site-footer a,#site-footer .link-button{color:#B4BAE6;text-decoration:none;font-size:.95rem}
+#site-footer a:hover,#site-footer .link-button:hover{color:#fff;text-decoration:underline}
+.installed-note{font-size:.92rem;color:#7BE7C1}
+.footer-base{width:min(100% - 2rem,var(--max));margin-inline:auto;border-top:1px solid rgba(255,255,255,.12);padding:1.2rem 0 1.6rem;font-size:.88rem}
+
+/* ---------- shared page pieces ---------- */
+.page-head{padding:clamp(2.5rem,6vw,4.5rem) 0 2rem}
+.page-head h1{max-width:20ch}
+.section{padding:clamp(3rem,7vw,5.5rem) 0}
+.section-head{max-width:640px;margin-bottom:2rem}
+.section-head h2{margin-bottom:.6rem}
+
+@media(max-width:900px){
+  .nav-toggle{display:inline-flex}
+  .primary-nav{position:fixed;inset:var(--header-h) 0 auto 0;margin:0;flex-direction:column;align-items:stretch;gap:1rem;padding:1rem;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 30px 40px -30px rgba(15,21,55,.5);clip-path:inset(0 0 100% 0);visibility:hidden;transition:clip-path .35s ease,visibility 0s .35s}
+  .menu-open .primary-nav{clip-path:inset(0);visibility:visible;transition:clip-path .35s ease}
+  .nav-links,.nav-actions{flex-direction:column;align-items:stretch}
+  .nav-links a,.nav-signin{padding:.8rem}
+  .nav-links a[aria-current=page]::after{display:none}
+  .nav-actions .button,.nav-actions button{width:100%;padding:.8rem}
+  .footer-grid{grid-template-columns:1fr 1fr}
+  .footer-brand{grid-column:1/-1}
+}

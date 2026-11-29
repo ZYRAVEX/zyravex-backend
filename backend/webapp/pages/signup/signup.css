@@ -1,0 +1,2 @@
+/* Sign-up page tweaks. Shared auth layout lives in pages/_shared/auth.css */
+.plan-banner{margin:0 0 1rem;padding:.7rem .9rem;border-radius:12px;background:var(--violet-l);color:var(--ink);font-weight:600}

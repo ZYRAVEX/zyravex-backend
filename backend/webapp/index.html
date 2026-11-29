@@ -2,113 +2,28 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0d151d">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0F1537">
+<meta name="description" content="Zyravex adds AI to your CCTV. Detect people, vehicles and packages, get alerts that matter and keep the clips.">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Zyravex · Camera control</title>
+<title>Zyravex · AI security cameras</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css">
-<script src="app.js" defer></script>
+<link rel="preload" href="assets/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/animations.css">
+<script type="module" src="js/main.js"></script>
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="#home" data-public="home"><span class="mark">Z</span>Zyravex</a>
-  <nav id="public-nav" class="public-nav" aria-label="Main navigation">
-    <a href="#home" data-public="home">Home</a>
-    <a href="#products" data-public="products">Products</a>
-    <a href="#signup" data-public="signup" data-guest>Sign up</a>
-    <a href="#signin" data-public="signin" data-guest>Sign in</a>
-    <a href="#dashboard" id="dashboard-link" hidden>Dashboard</a>
-    <button id="download" type="button">Download</button>
-    <button id="logout" type="button" class="quiet" hidden>Sign out</button>
-  </nav>
-</header>
+<header id="site-header"></header>
 <div id="notice" role="status" hidden></div>
-<main id="landing">
-  <section id="home" class="hero" data-public-panel>
-
-    <div class="hero-copy">
-      <p class="eyebrow">CONNECTED CAMERA CONTROL</p>
-      <h1>See what<br>matters.</h1>
-      <p>Access your cameras, check device health, and find the recordings you’ve saved.</p>
-      <a class="button" href="#signin">Sign in to Zyravex <span aria-hidden="true">↗</span></a>
-    </div>
-    <div class="hero-art" aria-hidden="true"><div class="grid"></div><div class="camera-object"><div class="lens"><i></i></div><b></b></div><div class="orbit"></div></div>
-  </section>
-  <section id="products" data-public-panel hidden>
-    <h1>Products</h1>
-    <div id="public-catalog" aria-live="polite"></div>
-  </section>
-  <section id="signup" class="card sign-in" data-public-panel hidden>
-    <div><h1>Create an account</h1><p>Register a personal account for cameras, recordings, subscriptions and support.</p><a href="#signin" data-public="signin">Already registered? Sign in</a></div>
-    <div>
-      <div class="social-buttons" data-social-buttons aria-label="Account providers">
-        <button type="button" class="quiet" data-provider="google" disabled>Continue with Google</button>
-        <button type="button" class="quiet" data-provider="apple" disabled>Continue with Apple</button>
-        <button type="button" class="quiet" data-provider="microsoft" disabled>Continue with Microsoft (Outlook)</button>
-      </div>
-      <p class="social-status" data-social-status>Checking provider setup…</p>
-      <p>Or sign up with your details</p>
-    <form id="register">
-      <div class="field-grid">
-        <label>First name<input name="first_name" autocomplete="given-name" required maxlength="80"></label>
-        <label>Last name<input name="last_name" autocomplete="family-name" required maxlength="80"></label>
-        <label>Username<input name="username" autocomplete="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9_]+"></label>
-        <label>Email<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
-        <label>Country and dialing code<select name="country" autocomplete="tel-country-code" required><option value="">Loading countries…</option></select></label>
-        <label>Mobile number<input name="mobile" type="tel" autocomplete="tel-national" required maxlength="32"></label>
-        <label>Password<input name="password" type="password" autocomplete="new-password" required></label>
-        <label>Confirm password<input name="confirm_password" type="password" autocomplete="new-password" required></label>
-      </div>
-      <button>Create account</button>
-    </form>
-    </div>
-  </section>
-  <section id="signin" class="card sign-in" data-public-panel hidden>
-    <div><p class="eyebrow">YOUR WORKSPACE</p><h2>Sign in</h2><p>Use your Zyravex account to open your dashboard.</p></div>
-    <div>
-      <div class="social-buttons" data-social-buttons aria-label="Account providers">
-        <button type="button" class="quiet" data-provider="google" disabled>Continue with Google</button>
-        <button type="button" class="quiet" data-provider="apple" disabled>Continue with Apple</button>
-        <button type="button" class="quiet" data-provider="microsoft" disabled>Continue with Microsoft (Outlook)</button>
-      </div>
-      <p class="social-status" data-social-status>Checking provider setup…</p>
-      <p>Or sign in with email or mobile</p>
-    <form id="login">
-      <label>Email or mobile<input autocomplete="username" name="identifier" required></label>
-      <label>Password<input type="password" autocomplete="current-password" name="password" required></label>
-      <div class="row"><button>Sign in</button><a href="/reset-password">Forgot password?</a></div>
-    </form>
-    </div>
-  </section>
-</main>
-<main id="workspace" hidden>
-  <aside><div class="aside-label" id="workspace-label"></div><nav id="navigation" aria-label="Workspace"></nav><div class="identity" id="identity"></div></aside>
-  <section class="content" id="content" aria-live="polite"></section>
-</main>
-<footer class="site-footer">
-  <div><strong>Zyravex</strong><p>Camera control and device management</p></div>
-  <nav aria-label="Footer links">
-    <a href="#home" data-public="home">Home</a>
-    <a href="#products" data-public="products">Products</a>
-    <a href="#signup" data-public="signup" data-guest>Sign up</a>
-    <a href="#signin" data-public="signin" data-guest>Sign in</a>
-    <button id="install" class="quiet" type="button">Install web app</button>
-  </nav>
-  <small>© <span id="year">2026</span> Zyravex. All rights reserved.</small>
-</footer>
-<dialog id="install-dialog">
-  <h2>Install Zyravex</h2>
-  <div class="platforms">
-    <button type="button" data-platform="windows">Download for Windows</button>
-    <button type="button" data-platform="android" class="quiet">Install on Android</button>
-    <button type="button" data-platform="ios" class="quiet">Install on iOS</button>
-    <button type="button" data-platform="mac" class="quiet">Install on Mac</button>
-  </div>
-  <p id="platform-help" role="status"></p>
-  <form method="dialog"><button>Done</button></form>
-</dialog>
+<main id="landing"></main>
+<main id="workspace" hidden></main>
+<footer id="site-footer"></footer>
+<noscript><p style="padding:2rem">Zyravex needs JavaScript to run.</p></noscript>
 </body>
 </html>

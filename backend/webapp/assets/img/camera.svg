@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" role="img" aria-label="Zyravex camera">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfd4ee"/></linearGradient>
+    <radialGradient id="l" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#7f8cff"/><stop offset=".35" stop-color="#2a2f86"/><stop offset="1" stop-color="#0c1036"/></radialGradient>
+  </defs>
+  <ellipse cx="160" cy="214" rx="86" ry="9" fill="#0f1537" opacity=".12"/>
+  <rect x="132" y="28" width="56" height="26" rx="8" fill="#b9bfe0"/>
+  <path d="M140 52h40v22h-40z" fill="#a4abd4"/>
+  <rect x="62" y="70" width="196" height="124" rx="40" fill="url(#b)" stroke="#aeb5db" stroke-width="2"/>
+  <circle cx="160" cy="132" r="48" fill="#161b4d"/>
+  <circle cx="160" cy="132" r="40" fill="url(#l)" stroke="#5b4df5" stroke-width="3"/>
+  <circle cx="160" cy="132" r="15" fill="#0b0f33" stroke="#2de3f0" stroke-width="1.5" opacity=".9"/>
+  <circle cx="146" cy="118" r="6" fill="#fff" opacity=".7"/>
+  <circle cx="232" cy="92" r="4.5" fill="#2de3f0"/>
+</svg>

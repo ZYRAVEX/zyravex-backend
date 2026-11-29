@@ -1,0 +1,23 @@
+.page-head h1{max-width:24ch}
+.catalog-body{padding-bottom:2rem}
+.product-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))}
+.product-card{display:flex;flex-direction:column;gap:.5rem;transition:transform .3s,box-shadow .3s}
+.product-card:hover{transform:translateY(-4px)}
+.product-card h3{margin-top:.6rem}
+
+/* "Devices coming soon" panel */
+.coming-soon{display:grid;grid-template-columns:1fr 1fr;gap:2rem;align-items:center;padding:clamp(1.5rem,4vw,3rem);border-radius:var(--radius-lg);background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden}
+.coming-soon.compact{padding:1.5rem;grid-template-columns:.8fr 1.2fr}
+.cs-art svg{width:100%;max-width:380px;display:block;margin:auto;overflow:visible}
+.cs-rings circle{transform-origin:180px 150px;animation:ring 3.6s ease-out infinite;opacity:0}
+.cs-rings circle:nth-child(2){animation-delay:1.2s}.cs-rings circle:nth-child(3){animation-delay:2.4s}
+.cs-camera{animation:bob 5s ease-in-out infinite}
+.cs-led{animation:blink 1.4s ease-in-out infinite}
+.cs-beam{transform-origin:180px 150px;animation:sweep 6s ease-in-out infinite alternate}
+.cs-copy h2{margin-top:.8rem}
+.cs-copy .row{margin-top:1.2rem}
+@keyframes ring{0%{transform:scale(.8);opacity:.5}100%{transform:scale(2.6);opacity:0}}
+@keyframes bob{50%{transform:translateY(-8px)}}
+@keyframes sweep{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+@keyframes blink{50%{opacity:.2}}
+@media(max-width:760px){.coming-soon,.coming-soon.compact{grid-template-columns:1fr}}
