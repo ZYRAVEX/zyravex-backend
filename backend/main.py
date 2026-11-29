@@ -26,6 +26,26 @@ TEST_BASE_URL = os.getenv(
     "ZYRAVEX_TEST_BASE_URL", "http://127.0.0.1:8000"
 ).rstrip("/")
 
+# The frontend is mounted at /app by backend/api/webapp.py.
+# ZYRAVEX_FRONTEND_BASE_URL lets you override the host (e.g. a LAN IP or domain);
+# it falls back to the same base URL used for the test pages.
+FRONTEND_BASE_URL = os.getenv(
+    "ZYRAVEX_FRONTEND_BASE_URL", TEST_BASE_URL
+).rstrip("/")
+FRONTEND_ROUTES = {
+    "Home": "/app/",
+    "Products": "/app/#products",
+    "Subscription": "/app/#pricing",
+    "Sign in": "/app/#signin",
+    "Sign up": "/app/#signup",
+}
+
+
+def print_frontend_links() -> None:
+    print("\nZyravex frontend", flush=True)
+    for name, route in FRONTEND_ROUTES.items():
+        print(f"  {name:<13}{FRONTEND_BASE_URL}{route}", flush=True)
+
 
 def print_test_page_links() -> None:
     pages = sorted(path for path in TEST_DIR.glob("*.html") if path.is_file())
@@ -47,6 +67,7 @@ def print_test_page_links() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     update_api_inventory(app)
+    print_frontend_links()
     print_test_page_links()
     yield
 
