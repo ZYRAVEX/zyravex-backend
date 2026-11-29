@@ -13,6 +13,7 @@ import { profile } from "./views/profile.js";
 import { fleet } from "./views/fleet.js";
 import { server } from "./views/server.js";
 import { users } from "./views/users.js";
+import { roles } from "./views/roles.js";
 import { tickets } from "./views/support.js";
 import { catalog } from "./views/catalog.js";
 
@@ -28,7 +29,8 @@ const pages = {
   profile: ["My profile", profile],
   fleet: ["Device operations", fleet],
   server: ["Server health", server],
-  users: ["Users & roles", users],
+  users: ["Users", users],
+  roles: ["Roles", roles],
   support: ["Support", tickets],
   catalog: ["Product catalog", catalog],
 };
@@ -38,7 +40,7 @@ function links() {
   if (state.consumerMode) tabs.push("cameras", "devices", "health", "subscriptions", "recordings");
   tabs.push("profile");
   if (["device.register", "device.test", "catalog.edit", "catalog.publish"].some(allowed)) tabs.push("fleet");
-  if (sysAdmin()) tabs.push("health", "server", "users");
+  if (sysAdmin()) tabs.push("health", "server", "users", "roles");
   if (state.consumerMode || state.support || sysAdmin()) tabs.push("support");
   return [...tabs, "catalog"];
 }

@@ -1,6 +1,6 @@
 "use strict";
 // Bump the version whenever you change any file listed below.
-const cacheName = "zyravex-shell-v8";
+const cacheName = "zyravex-shell-v9";
 const assets = /* ASSETS:START */ [
   "./assets/fonts/bricolage-grotesque-latin-wght-normal.woff2",
   "./assets/fonts/figtree-latin-wght-normal.woff2",
@@ -10,6 +10,9 @@ const assets = /* ASSETS:START */ [
   "./css/components.css",
   "./css/layout.css",
   "./css/tokens.css",
+  "./icons/apple-touch-icon.png",
+  "./icons/favicon-32.png",
+  "./icons/favicon.svg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/maskable-512.png",
@@ -42,6 +45,7 @@ const assets = /* ASSETS:START */ [
   "./pages/dashboard/dashboard.css",
   "./pages/dashboard/index.js",
   "./pages/dashboard/shared.js",
+  "./pages/dashboard/views/admin-lists.css",
   "./pages/dashboard/views/cameras.js",
   "./pages/dashboard/views/catalog.js",
   "./pages/dashboard/views/devices.js",
@@ -50,6 +54,7 @@ const assets = /* ASSETS:START */ [
   "./pages/dashboard/views/overview.js",
   "./pages/dashboard/views/profile.js",
   "./pages/dashboard/views/recordings.js",
+  "./pages/dashboard/views/roles.js",
   "./pages/dashboard/views/server.js",
   "./pages/dashboard/views/subscriptions.js",
   "./pages/dashboard/views/support.js",
