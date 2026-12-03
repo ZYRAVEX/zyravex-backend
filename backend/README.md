@@ -1,18 +1,47 @@
+<div align="center">
+
+<img src="webapp/icons/icon-512.png" alt="Zyravex logo" width="120" height="120">
+
 # Zyravex
 
-**Smart, AI-powered CCTV: detection, alerts, clips and device health in one installable web app.**
+### Smart, AI-powered CCTV that tells you what matters.
 
-Zyravex is a responsive Progressive Web App (PWA) served by the Zyravex FastAPI backend. It gives visitors a public marketing site, gives customers a dashboard for their cameras, and gives administrators the tools to run a device fleet.
+Detection, alerts, clips and device health in one installable web app.
+
+<br>
+
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
+![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)
+![Status](https://img.shields.io/badge/Status-In%20active%20development-5B4DF5?style=for-the-badge)
+
+[Vision](#our-vision) ·
+[Features](#features) ·
+[Architecture](#architecture) ·
+[Tech stack](#tech-stack) ·
+[Getting started](#getting-started) ·
+[Roadmap](#roadmap) ·
+[Contact](#contact)
+
+<br>
 
 ![Zyravex website preview](docs/preview.png)
 
-> Place the preview image at `docs/preview.png` (or change the path above).
+<sub>Add your preview image at <code>docs/preview.png</code>, or change the path above.</sub>
+
+</div>
 
 ---
 
 ## Table of contents
 
+- [Our vision](#our-vision)
+- [What we are building](#what-we-are-building)
+- [What we want to achieve](#what-we-want-to-achieve)
 - [Features](#features)
+- [Architecture](#architecture)
 - [Tech stack](#tech-stack)
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
@@ -31,17 +60,63 @@ Zyravex is a responsive Progressive Web App (PWA) served by the Zyravex FastAPI 
 - [Installing the app](#installing-the-app)
 - [Device health and telemetry](#device-health-and-telemetry)
 - [Product scope](#product-scope)
+- [Roadmap](#roadmap)
+- [Contact](#contact)
 - [Contributing](#contributing)
 - [License](#license)
+
+---
+
+## Our vision
+
+> **Watching over what matters should never mean watching screens.**
+
+Most security cameras record everything and explain nothing. People end up scrubbing through hours of footage, or ignoring alerts that fire for every passing shadow.
+
+We believe cameras should understand what they see, speak up only when it counts, and keep your footage yours.
+
+**Our mission** is to make intelligent security simple, affordable and trustworthy for homes, shops, offices and warehouses.
+
+### What we stand for
+
+| Principle | What it means for us |
+| --- | --- |
+| **Signal over noise** | Alerts for people, vehicles and packages, not for swaying trees and headlights. |
+| **Private by design** | Clips live in your own account. Devices pair with one-time codes. Secrets never reach the browser. |
+| **Simple to start** | A free plan, a pairing code and an app that installs like any other. No installer, no training. |
+| **Transparent** | Admins can see their own data and logs. Nothing about how the system behaves is hidden from the people running it. |
+| **Built to grow** | Teams, roles and tasks are data, not code. Reorganise your people without redeploying. |
+
+---
+
+## What we are building
+
+Zyravex is one platform for three groups of people.
+
+| For | What they get |
+| --- | --- |
+| **Customers** | A dashboard for their cameras: live preview, saved clips, device health, subscriptions and support. |
+| **The team that builds and supports devices** | Work dashboards shaped by the tasks an admin hands over: register and test devices, review complaint tickets, manage subscriptions. |
+| **Administrators** | The tools to run the whole system: roles and tasks, plans, a database browser, a live server terminal and a maintenance switch. |
+
+---
+
+## What we want to achieve
+
+1. **Cut the noise.** Move from "record everything" to "tell me when something happens".
+2. **Make setup take minutes, not days.** Mount the camera, enter the serial number and pairing code, done.
+3. **Give small teams big-company tools.** One person should be able to run support, devices and billing without writing code. Hand tasks to a role and dashboards rebuild themselves.
+4. **Earn trust.** Be honest about what the product does today, keep customer data scoped to its owner, and make the system observable to the people operating it.
+5. **Scale from one camera to a whole site.** From the Free plan to Business, without changing platforms.
 
 ---
 
 ## Features
 
 **Public site**
-- Home page with product story, features, setup steps, use cases, app download and FAQ
-- Subscription page with Free, Plus, Pro and Business plans, monthly or annual billing, comparison table and FAQ
-- Products page backed by the live catalog, with a "Devices will be added soon" page while the catalog is empty
+- Home page with the product story, features, setup steps, use cases, app download and FAQ
+- Subscription page with monthly or annual billing, a comparison table and FAQ, all read from the database
+- Products page backed by the live catalogue, with a "Devices will be added soon" page while it is empty
 - Sign up and sign in with email or mobile, plus Google, Apple and Microsoft (when configured)
 
 **Customer dashboard**
@@ -51,38 +126,91 @@ Zyravex is a responsive Progressive Web App (PWA) served by the Zyravex FastAPI 
 
 **Administration**
 - Manage devices, product publishing and photos, users, subscriptions and tickets
-- **Users** tab with real search (name, email, username or phone, typed any way) and paging; open a user to see every stored field
-- **Roles** tab: create a role, tick the tasks to hand over, assign people. Their dashboard changes by itself
-- **Task pipeline:** the admin abilities worth delegating (review complaint tickets, add devices, edit plans, manage subscriptions...) are real, enforced permissions. Dashboards are built from them, so no code change is needed
-- **Subscription plans editor** and **Customer subscriptions** (two tabs, so each can be delegated separately)
+- **Users:** real search (name, email, username or phone, typed any way) with paging. Open a user to see every stored field
+- **Roles and tasks:** create a role, tick the tasks to hand over, assign people. Their dashboard changes by itself
+- **Subscription plans** and **Customer subscriptions:** two tabs, so each can be delegated separately
 - **Database browser:** every table of the SQLite database, readable, searchable and read-only
 - **Server terminal:** the backend log, live
 - **Maintenance mode:** one switch locks the site for everyone except administrators
 - Fleet health, heartbeat token provisioning and server diagnostics
 
 **Dashboards that follow the server**
-- A person's tabs come from the server, not the browser. Give someone a role and their open dashboard rebuilds itself within seconds
+- A person's tabs come from the server, not the browser
+- Give someone a role and their open dashboard rebuilds itself within seconds
 - A role can replace the customer dashboard with a work dashboard (for example Manufacturer)
 
 **App experience**
 - Installable on Windows, Android, iOS and macOS
-- App shell opens offline; the download button hides once the app is installed on the device
+- App shell opens offline, and the download button hides once the app is installed
 - Animated, mobile-first interface that respects reduced-motion settings
 - Light and dark mode (follows the system until you choose)
 - Animated maintenance page, and a "we'll be right back" page if the server stops responding
 
 ---
 
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser: installable PWA"]
+    UI["Vanilla JS app<br/>pages, dashboard, theme"]
+    SW["Service worker<br/>offline app shell"]
+  end
+
+  subgraph API["FastAPI backend"]
+    GATE["Maintenance gate"]
+    AUTH["Auth, sessions, roles"]
+    TASKS["Workspace manifest<br/>tasks and work items"]
+    ADM["Plans, users,<br/>database browser, logs"]
+    DEV["Devices, catalogue,<br/>support, health"]
+  end
+
+  DB[("SQLite")]
+
+  UI -->|"REST + bearer token"| GATE
+  GATE --> AUTH
+  AUTH --> TASKS
+  AUTH --> ADM
+  AUTH --> DEV
+  TASKS --> DB
+  ADM --> DB
+  DEV --> DB
+  SW -.->|"caches"| UI
+```
+
+**How a worker's dashboard stays in sync:** the browser asks the server for its manifest every few seconds. The server computes the person's mode, tabs and tasks from their roles. When an admin changes a role, the next manifest differs, and the sidebar rebuilds itself.
+
+---
+
 ## Tech stack
 
-| Layer | Technology |
-| --- | --- |
-| Backend | Python, FastAPI, SQLite |
-| Frontend | Vanilla JavaScript (ES modules), CSS, no build step |
-| App delivery | PWA: web manifest and service worker |
-| Optional | `httpx` and `PyJWT[crypto]` for social sign-in |
+### Backend
 
-The backend also depends on the `phonenumbers` package for country dialing metadata.
+![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=flat-square&logo=pydantic&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
+
+### Frontend
+
+![JavaScript](https://img.shields.io/badge/JavaScript_ES_modules-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
+![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=flat-square&logo=html5&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white)
+
+### App delivery and quality
+
+![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
+![Pytest](https://img.shields.io/badge/Pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
+
+| Layer | Technology | Why we chose it |
+| --- | --- | --- |
+| Backend | Python, FastAPI | Fast to build, typed request validation, automatic API docs |
+| Data | SQLite | Zero-setup, reliable, easy to back up and inspect |
+| Frontend | Vanilla JavaScript (ES modules), CSS | No build step and nothing to maintain. One small file per concern |
+| App delivery | PWA: web manifest and service worker | One codebase that installs on Windows, Android, iOS and macOS, with an offline shell |
+| Optional | `httpx`, `PyJWT[crypto]` | Social sign-in (Google, Apple, Microsoft) |
+
+The backend also uses the `phonenumbers` package for country dialling metadata.
 
 ---
 
@@ -91,7 +219,7 @@ The backend also depends on the `phonenumbers` package for country dialing metad
 ### Prerequisites
 
 - Python with your existing Zyravex virtual environment
-- The existing Zyravex modules installed and migrated: auth, admin, device workflow, catalog, support, consumer dashboard and hardening
+- The existing Zyravex modules installed and migrated: auth, admin, device workflow, catalogue, support, consumer dashboard and hardening
 
 This repository does not bundle user data or a database.
 
@@ -113,10 +241,12 @@ This repository does not bundle user data or a database.
    python -m backend.api.webapp
    ```
 
-4. **Start the server.**
+4. **Start the server from the repository root** (the folder that contains `backend/`, not inside it).
 
    ```powershell
-   uvicorn backend.main:app --reload
+   cd D:\path\to\zyravex-backend
+   .\backend\.venv\Scripts\Activate.ps1
+   python -m uvicorn backend.main:app --reload
    ```
 
    The terminal prints the frontend links and test page links on startup:
@@ -140,11 +270,12 @@ This repository does not bundle user data or a database.
 | --- | --- | --- |
 | `ZYRAVEX_TEST_BASE_URL` | Base URL printed for test pages | `http://127.0.0.1:8000` |
 | `ZYRAVEX_FRONTEND_BASE_URL` | Base URL printed for the frontend (useful for a LAN IP or domain) | Same as `ZYRAVEX_TEST_BASE_URL` |
+| `ZYRAVEX_DB_PATH` | Use a different SQLite file (tests, staging) | `database/data/zyravex.sqlite3` |
 | `ZYRAVEX_OIDC_ORIGIN` | Public origin used for social sign-in callbacks | none |
 | `ZYRAVEX_OIDC_<PROVIDER>_CLIENT_ID` | OAuth client ID (`GOOGLE`, `APPLE` or `MICROSOFT`) | none |
 | `ZYRAVEX_OIDC_<PROVIDER>_CLIENT_SECRET` | OAuth client secret for that provider | none |
 
-Frontend settings (brand name, currency, route list) live in `backend/webapp/js/config.js`.
+Frontend settings (brand name, currency, route list) live in `webapp/js/config.js`.
 
 ---
 
@@ -223,7 +354,7 @@ python tools/update_service_worker.py
 
 Public sign-up creates personal consumer accounts only. The chosen password is set at registration, then the user is signed in through the existing login endpoint. Sign-up does not collect identity proof and does not verify email or phone ownership.
 
-- Country dialing metadata comes from the `phonenumbers` dependency.
+- Country dialling metadata comes from the `phonenumbers` dependency.
 - Profile updates require the current password and can change name, username, email and mobile. Changing a contact invalidates outstanding password setup or reset tokens for that account.
 - "Forgot password" opens the existing `/reset-password` route. Link delivery follows the backend configuration.
 
@@ -312,7 +443,7 @@ It is a log viewer only: nothing in it can run a command. Secrets in URLs (`code
 
 ## Subscription plans
 
-The Subscription page reads its plans from the database (`GET /plans`). Edit them in **Admin ▸ Subscription plans** (or by anyone holding the *Edit subscription plans* task):
+The Subscription page reads its plans from the database (`GET /plans`). Edit them in **Admin ▸ Subscription plans** (or as anyone holding the *Edit subscription plans* task):
 
 - Name, identifier, tagline and button text
 - Monthly and annual price (leave monthly empty for "Custom"; `0` means free)
@@ -368,7 +499,7 @@ python -m backend.database.migrate_platform
 python -m pytest backend/test/test_platform.py
 ```
 
-These run the real app against a temporary copy of your database. They cover live role changes, the Manufacturer dashboard, custom tasks, work items, plan editing and maintenance mode (including the admin-only sign-in).
+These run the real app against a temporary copy of your database, so your data is never touched. They cover live role changes, the Manufacturer dashboard, delegated tasks (what a role can and cannot do), user search, the database browser's safety rules, the server terminal, custom tasks, work items, plan editing and maintenance mode (including the admin-only sign-in).
 
 ---
 
@@ -387,7 +518,7 @@ Notes:
 
 - A `Zyravex.url` shortcut created from localhost only works on the machine running the server. Create it from your deployed HTTPS site if you plan to share it.
 - The Download buttons hide once the app is installed or downloaded on the current device and browser (standalone mode, the browser install event, the Windows shortcut download, or "I've already installed it"). Browsers cannot see other devices. The footer offers "Not installed? Show download" to bring the buttons back.
-- The app shell opens offline. Sign-in, health reports, catalog, pairing and clips need a live backend connection. The service worker caches the static shell only.
+- The app shell opens offline. Sign-in, health reports, catalogue, pairing and clips need a live backend connection. The service worker caches the static shell only.
 
 ---
 
@@ -426,17 +557,53 @@ Reports show the latest snapshot when opened or refreshed. They do not claim tha
 
 ## Product scope
 
-**Included**
+**Included today**
 - Device pairing, profile and subscription details, support tickets
 - Browser camera preview, short clip recording and clip download
-- Fleet, product, user, role, subscription and ticket management for superadmins
+- Fleet, product, user, role, task, plan and subscription management
+- Delegation of admin tasks to roles, with dashboards that rebuild themselves
+- Database browser, live server terminal and maintenance mode for administrators
 
-**Not included**
+**Not included yet**
 - Remote video streaming from paired devices
-- AI inference
+- AI inference (detection of people, vehicles and packages)
 - App store distribution
-- Raw server logs
 - Payment processing (see [Subscription plans](#subscription-plans))
+
+---
+
+## Roadmap
+
+**Shipped**
+- [x] Public site, accounts, social sign-in hooks and installable PWA
+- [x] Device pairing, browser camera preview, clips and device health
+- [x] Roles, delegated tasks, work items and live-updating dashboards
+- [x] Editable subscription plans and customer subscriptions
+- [x] Maintenance mode, outage page, light and dark mode
+- [x] Database browser and live server terminal
+
+**Next**
+- [ ] AI detection pipeline: people, vehicles and packages
+- [ ] Remote video streaming from paired devices
+- [ ] Push alerts to phones
+- [ ] Payment gateway and self-serve checkout
+- [ ] Team accounts and multi-site management for the Business plan
+- [ ] App store distribution
+
+> The roadmap shows direction, not dates.
+
+---
+
+## Contact
+
+<!-- Replace the placeholders below with your real details. -->
+
+| | |
+| --- | --- |
+| **Company** | Zyravex |
+| **Website** | `https://your-website.com` |
+| **Email** | `hello@your-website.com` |
+| **Location** | `Your city, country` |
 
 ---
 
@@ -452,3 +619,15 @@ Reports show the latest snapshot when opened or refreshed. They do not claim tha
 ## License
 
 Add your license here (for example MIT, or "All rights reserved" for proprietary code), and include a matching `LICENSE` file in the repository root.
+
+---
+
+<div align="center">
+
+<img src="webapp/icons/icon-192.png" alt="Zyravex" width="48" height="48">
+
+**Zyravex** · Cameras that understand what they see.
+
+<sub>Built with FastAPI, SQLite and plain JavaScript.</sub>
+
+</div>
