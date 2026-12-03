@@ -1,0 +1,35 @@
+/* Admin ▸ Server terminal. Always dark, like a real terminal, in light and dark themes. */
+.term-controls{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem}
+.term-controls select{width:auto;margin:0}
+.term-controls input[type=search]{width:min(100%,260px);margin:0}
+.term-controls .check{margin:0}
+.term-actions{margin:0 0 0 auto!important}
+.term-status{display:inline-flex;align-items:center;gap:.5rem;font-weight:600;padding:.35rem .8rem;border-radius:99px;background:var(--ok-bg);color:var(--ok-fg)}
+.term-status .live-dot{width:.55rem;height:.55rem;border-radius:50%;background:currentColor;animation:t-blink 1.4s ease-in-out infinite}
+[data-state=paused] .term-status{background:var(--warn-bg);color:var(--warn-fg)}
+[data-state=paused] .term-status .live-dot{animation:none}
+[data-state=down] .term-status{background:var(--bad-bg);color:var(--bad-fg)}
+
+.term{border-radius:14px;overflow:hidden;background:#0A0E24;border:1px solid #232A5C;box-shadow:var(--shadow)}
+.term-title{display:flex;align-items:center;gap:.8rem;padding:.55rem .9rem;background:#121838;color:#8F98D8;font:500 .8rem ui-monospace,Consolas,monospace;overflow:hidden;white-space:nowrap}
+.dots{display:inline-flex;gap:.35rem}
+.dots i{width:.7rem;height:.7rem;border-radius:50%;background:#FF5F57}.dots i:nth-child(2){background:#FEBC2E}.dots i:nth-child(3){background:#28C840}
+.term-body{height:min(66vh,640px);overflow:auto;padding:.7rem 0;font:.82rem/1.55 ui-monospace,"Cascadia Mono",Consolas,monospace;color:#D6DBFF;outline:none}
+.term-body:focus-visible{box-shadow:inset 0 0 0 2px var(--violet)}
+.tl{display:flex;gap:.9rem;padding:.05rem 1rem;white-space:pre;min-width:max-content}
+.tl:hover{background:rgba(255,255,255,.05)}
+.wrap .tl{white-space:pre-wrap;min-width:0}
+.wrap .msg{overflow-wrap:anywhere;min-width:0}
+.t{color:#5F6AA8;flex:none}
+.lv{flex:none;width:4.7rem;font-weight:700}
+.src{flex:none;color:#6F7BC0;min-width:6rem;max-width:11rem;overflow:hidden;text-overflow:ellipsis}
+.wrap .src{max-width:8rem}
+.lv-DEBUG .lv{color:#7C86B8}
+.lv-INFO .lv{color:#2DE3F0}
+.lv-WARNING .lv{color:#FFB020}.lv-WARNING .msg{color:#FFD48A}
+.lv-ERROR .lv,.lv-CRITICAL .lv{color:#FF6B7A}.lv-ERROR .msg,.lv-CRITICAL .msg{color:#FFB0B8}
+.st-2{color:#D6DBFF}.st-3{color:#9FB0FF}.st-4{color:#FFD48A}.st-5{color:#FFB0B8}
+.term-foot{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:.5rem .9rem;background:#121838;color:#7580C0;font-size:.78rem}
+.term-empty{padding:1rem;color:#7580C0;margin:0}
+@keyframes t-blink{50%{opacity:.3}}
+@media(max-width:700px){.term-actions{margin-left:0!important}.src{display:none}}

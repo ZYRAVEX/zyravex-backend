@@ -1,0 +1,68 @@
+/* Maintenance / outage page + the small inline "this page is down" card. */
+#landing[data-view="maintenance"]{background:
+  radial-gradient(55% 60% at 80% 20%,rgba(91,77,245,.16),transparent 70%),
+  radial-gradient(var(--line) 1px,transparent 1px) 0 0/26px 26px;
+  animation:grid-drift 40s linear infinite}
+@keyframes grid-drift{to{background-position:0 0,26px 26px}}
+
+.maint{width:min(100% - 2rem,var(--max));margin:0 auto;min-height:calc(100vh - var(--header-h) - 2rem);display:grid;grid-template-columns:1fr 1fr;gap:clamp(1.5rem,5vw,4rem);align-items:center;padding:2rem 0}
+.maint-art svg{width:100%;max-width:520px;display:block;margin:auto;overflow:visible}
+.maint-copy h1{max-width:16ch;margin:.9rem 0 .8rem}
+.maint-copy .lede{max-width:46ch}
+.maint-actions{margin-top:.4rem}
+.maint-hint{margin-top:1rem;font-size:.92rem}
+
+/* camera */
+.m-ground{fill:var(--line);opacity:.7}
+.m-camera{animation:m-bob 5s ease-in-out infinite}
+.m-mount{fill:var(--accent-line)}
+.m-body{fill:var(--panel);stroke:var(--accent-line);stroke-width:2}
+.m-lens-ring{fill:#161B4D}
+.m-lens{fill:#2A2F86;stroke:var(--violet);stroke-width:3}
+.m-pupil{fill:#0B0F33;stroke:var(--cyan);stroke-width:1.5}
+.m-glint{fill:#fff;opacity:.75}
+.m-led{fill:var(--amber);animation:m-blink 1.2s ease-in-out infinite}
+[data-kind="outage"] .m-led{fill:#FF4D5E}
+.m-beam{fill:var(--violet);opacity:.09;transform-origin:220px 168px;animation:m-sweep 6s ease-in-out infinite alternate}
+
+/* gears (maintenance) */
+.gear{fill:var(--violet);opacity:.85;transform-box:fill-box;transform-origin:center}
+.g1{animation:m-spin 14s linear infinite}
+.g2{animation:m-spin 18s linear infinite reverse;fill:var(--accent-line);opacity:1}
+.g3{animation:m-spin 8s linear infinite reverse;fill:var(--amber);opacity:.9}
+[data-kind="outage"] .gears{display:none}
+
+/* signal rings (outage) */
+.rings circle{stroke:var(--violet);transform-origin:220px 168px;animation:m-ring 3.6s ease-out infinite;opacity:0}
+.rings circle:nth-child(2){animation-delay:1.2s}.rings circle:nth-child(3){animation-delay:2.4s}
+[data-kind="maintenance"] .rings{display:none}
+
+.sparks circle{fill:var(--cyan);animation:m-twinkle 2.8s ease-in-out infinite}
+.sparks circle:nth-child(2){animation-delay:.7s}.sparks circle:nth-child(3){animation-delay:1.4s}.sparks circle:nth-child(4){animation-delay:2.1s}
+
+/* progress + status dot */
+.maint-progress{height:8px;border-radius:99px;background:var(--line);overflow:hidden;max-width:420px;margin:1.3rem 0 1.4rem}
+.maint-progress span{display:block;width:38%;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--violet),var(--cyan));animation:m-slide 1.9s ease-in-out infinite}
+.live-dot{width:.55rem;height:.55rem;border-radius:50%;background:var(--amber);animation:m-blink 1.4s ease-in-out infinite}
+[data-kind="outage"] .live-dot{background:#FF4D5E}
+
+/* admin sign-in (the only control during maintenance) */
+.maint-admin{margin-top:1.4rem;padding:1.3rem;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);max-width:420px;box-shadow:var(--shadow);animation:page-in .3s ease-out}
+.maint-admin h2{font-size:1.2rem;margin-bottom:1rem}
+
+/* inline card shown where a single page can't load */
+.outage-card{display:grid;grid-template-columns:auto 1fr;gap:1.1rem;align-items:center;padding:1.3rem 1.4rem;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow)}
+.outage-card h3{margin-bottom:.25rem}
+.outage-card p{margin:0 0 .8rem}
+.outage-icon{position:relative;display:grid;place-items:center;width:3.4rem;height:3.4rem;border-radius:50%;background:var(--violet-l);color:var(--violet-d)}
+.outage-icon::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--violet);animation:m-ring 2.4s ease-out infinite}
+.outage-icon .icon{animation:m-spin 6s linear infinite}
+
+@keyframes m-spin{to{transform:rotate(360deg)}}
+@keyframes m-bob{50%{transform:translateY(-8px)}}
+@keyframes m-blink{50%{opacity:.25}}
+@keyframes m-sweep{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+@keyframes m-ring{0%{transform:scale(.8);opacity:.55}100%{transform:scale(2.4);opacity:0}}
+@keyframes m-twinkle{0%,100%{opacity:.15;transform:scale(.6)}50%{opacity:1;transform:scale(1.3)}}
+@keyframes m-slide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+@media(max-width:820px){.maint{grid-template-columns:1fr;text-align:left;min-height:0}.maint-art svg{max-width:320px}}

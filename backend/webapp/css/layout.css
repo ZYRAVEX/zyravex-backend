@@ -1,5 +1,5 @@
 /* ---------- site header ---------- */
-#site-header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.86);backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid transparent;transition:border-color .25s,box-shadow .25s}
+#site-header{position:sticky;top:0;z-index:50;background:var(--header-bg);backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid transparent;transition:border-color .25s,box-shadow .25s}
 #site-header.scrolled{border-color:var(--line);box-shadow:0 8px 24px -18px rgba(15,21,55,.5)}
 .nav-inner{width:min(100% - 2rem,var(--max));margin-inline:auto;height:var(--header-h);display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .brand{display:inline-flex;align-items:center;gap:.6rem;color:var(--text);text-decoration:none;font:700 1.3rem/1 var(--font-display);letter-spacing:-.03em}
@@ -7,12 +7,31 @@
 .primary-nav{display:flex;align-items:center;gap:1.5rem;flex:1;justify-content:space-between;margin-left:2rem}
 .nav-links,.nav-actions{display:flex;align-items:center;gap:.35rem}
 .nav-links a,.nav-signin{color:var(--muted);text-decoration:none;font-weight:600;padding:.5rem .85rem;border-radius:10px;position:relative;transition:color .2s,background .2s}
-.nav-links a:hover,.nav-signin:hover{color:var(--ink);background:var(--violet-l)}
+.nav-links a:hover,.nav-signin:hover{color:var(--text);background:var(--violet-l)}
 .nav-links a[aria-current=page]{color:var(--violet-d)}
 .nav-links a[aria-current=page]::after{content:"";position:absolute;left:.85rem;right:.85rem;bottom:.15rem;height:2px;border-radius:2px;background:var(--violet)}
 .nav-actions{gap:.5rem}
-.nav-toggle{display:none;padding:.5rem;background:transparent;color:var(--ink);border-color:var(--line)}
+.nav-toggle{display:none;padding:.5rem;background:transparent;color:var(--text);border-color:var(--line)}
 .nav-toggle:hover{background:var(--violet-l);box-shadow:none}
+
+/* theme switch (sun / moon) */
+.theme-toggle{padding:.5rem;width:2.5rem;height:2.5rem;border-radius:12px;background:transparent;color:var(--text);border-color:var(--line);margin-left:.5rem;flex:none}
+.theme-toggle:hover{background:var(--violet-l);box-shadow:none;transform:none}
+.theme-toggle .icon{transition:transform .5s cubic-bezier(.2,.9,.3,1.3)}
+.theme-toggle:active .icon{transform:rotate(90deg) scale(.8)}
+.theme-toggle .sun{display:none}
+:root[data-theme="dark"] .theme-toggle .sun{display:block}
+:root[data-theme="dark"] .theme-toggle .moon{display:none}
+
+/* banner an admin sees while maintenance mode is on */
+#site-banner{position:sticky;top:var(--header-h);z-index:45;display:flex;gap:.8rem;align-items:center;justify-content:center;flex-wrap:wrap;padding:.5rem 1rem;background:var(--amber);color:#2B1B00;font-weight:600;font-size:.93rem}
+#site-banner button{padding:.25rem .8rem;background:#2B1B00;color:#fff;font-size:.85rem}
+#site-banner button:hover{background:#000}
+
+/* While the site is in maintenance (or down) visitors get only the status page */
+body[data-maintenance] .nav-links,body[data-maintenance] .nav-actions,body[data-maintenance] .nav-toggle,body[data-maintenance] #site-footer,
+body[data-outage] .nav-links,body[data-outage] .nav-actions,body[data-outage] .nav-toggle,body[data-outage] #site-footer{display:none!important}
+body[data-maintenance] .primary-nav,body[data-outage] .primary-nav{visibility:hidden}
 
 /* ---------- footer ---------- */
 #site-footer{background:var(--ink);color:#B4BAE6;margin-top:4rem}
@@ -33,8 +52,9 @@
 .section-head h2{margin-bottom:.6rem}
 
 @media(max-width:900px){
-  .nav-toggle{display:inline-flex}
-  .primary-nav{position:fixed;inset:var(--header-h) 0 auto 0;margin:0;flex-direction:column;align-items:stretch;gap:1rem;padding:1rem;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 30px 40px -30px rgba(15,21,55,.5);clip-path:inset(0 0 100% 0);visibility:hidden;transition:clip-path .35s ease,visibility 0s .35s}
+  .nav-toggle{display:inline-flex;margin-left:.4rem}
+  .theme-toggle{margin-left:auto}
+  .primary-nav{position:fixed;inset:var(--header-h) 0 auto 0;margin:0;flex-direction:column;align-items:stretch;gap:1rem;padding:1rem;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:0 30px 40px -30px rgba(15,21,55,.5);clip-path:inset(0 0 100% 0);visibility:hidden;transition:clip-path .35s ease,visibility 0s .35s}
   .menu-open .primary-nav{clip-path:inset(0);visibility:visible;transition:clip-path .35s ease}
   .nav-links,.nav-actions{flex-direction:column;align-items:stretch}
   .nav-links a,.nav-signin{padding:.8rem}

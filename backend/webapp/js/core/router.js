@@ -1,4 +1,4 @@
-import { state } from "./state.js";
+import { state, statusBlocked } from "./state.js";
 import { brand } from "../config.js";
 import { syncInstallUi } from "../services/install-state.js";
 import { reveal } from "./reveal.js";
@@ -11,11 +11,13 @@ const pageModules = {
   pricing: () => import("../../pages/pricing/index.js"),
   signin: () => import("../../pages/signin/index.js"),
   signup: () => import("../../pages/signup/index.js"),
+  maintenance: () => import("../../pages/maintenance/index.js"),
 };
 const titles = {
   home: "AI security cameras that tell you what happened",
   products: "Products", pricing: "Plans & pricing",
   signin: "Sign in", signup: "Create your account", dashboard: "Dashboard",
+  maintenance: "We’ll be right back",
 };
 
 const landing = () => document.getElementById("landing");
@@ -32,7 +34,8 @@ export function loadCss(href) {
 }
 
 export function markRoute(view, push = false) {
-  if (location.hash.slice(1) !== view) history[push ? "pushState" : "replaceState"](null, "", "#" + view);
+  // The status page never changes the address, so we can return to where the visitor was.
+  if (view !== "maintenance" && location.hash.slice(1) !== view) history[push ? "pushState" : "replaceState"](null, "", "#" + view);
   document.title = (titles[view] || brand.name) + " · " + brand.name;
   window.dispatchEvent(new CustomEvent("zyravex:route", { detail: { view } }));
 }
@@ -46,6 +49,7 @@ export async function openPublic(view, { push = false } = {}) {
   landing().hidden = false;
   if (state.account && ["signin", "signup"].includes(view)) view = "home";
   if (!pageModules[view]) view = "home";
+  if (statusBlocked()) view = "maintenance";
   markRoute(view, push);
 
   const mod = await pageModules[view]();
@@ -67,6 +71,7 @@ export async function openPublic(view, { push = false } = {}) {
 
 // go("dashboard") opens the workspace; anything else is a public page.
 export async function go(view, options) {
+  if (statusBlocked()) return openPublic("maintenance");
   if (view === "dashboard") {
     if (!state.account) return openPublic("signin", options);
     const dash = await import("../../pages/dashboard/index.js");

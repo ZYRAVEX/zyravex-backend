@@ -4,8 +4,16 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI
+from backend.api.database_browser import router as database_router
+from backend.api.directory import router as directory_router
 from backend.api.login_security import router as login_security_router
+from backend.api.maintenance import MaintenanceGate, router as maintenance_router
+from backend.api.plans import router as plans_router
 from backend.api.request_limits import RequestBodyLimits
+from backend.api.server_logs import router as server_logs_router
+from backend.api.tasks import router as tasks_router
+from backend.services import logbuffer
+from backend.database.migrate_platform import migrate as migrate_platform
 from fastapi.responses import FileResponse
 from fastapi import FastAPI, HTTPException
 
@@ -20,6 +28,8 @@ from backend.api.admin_management import router as admin_management_router
 from backend.api.consumer_dashboard import router as consumer_dashboard_router
 from backend.api.webapp import install as install_webapp
 
+
+logbuffer.install()  # lets admins watch the backend log in the dashboard (Server terminal)
 
 TEST_DIR = Path(__file__).resolve().parent / "test"
 TEST_BASE_URL = os.getenv(
@@ -66,6 +76,7 @@ def print_test_page_links() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    migrate_platform()  # settings, plans, tasks, work items (idempotent)
     update_api_inventory(app)
     print_frontend_links()
     print_test_page_links()
@@ -75,6 +86,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Zyravex API", lifespan=lifespan)
 
 app.add_middleware(RequestBodyLimits)
+app.add_middleware(MaintenanceGate)  # added last, so it runs first
 app.include_router(login_security_router)
 
 app.include_router(auth_router)
@@ -85,6 +97,12 @@ app.include_router(support_router)
 app.include_router(device_workflow.router)
 app.include_router(admin_management_router)
 app.include_router(consumer_dashboard_router)
+app.include_router(maintenance_router)
+app.include_router(plans_router)
+app.include_router(tasks_router)
+app.include_router(directory_router)
+app.include_router(database_router)
+app.include_router(server_logs_router)
 install_webapp(app)
 
 

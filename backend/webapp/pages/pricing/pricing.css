@@ -3,15 +3,15 @@
 .pricing .lede{margin-inline:auto}
 
 /* Monthly / Annual switch with sliding thumb */
-.billing{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;margin-top:1.6rem;padding:5px;border-radius:99px;background:#E7E9F6}
-.billing .thumb{position:absolute;top:5px;bottom:5px;left:5px;width:calc(50% - 5px);border-radius:99px;background:#fff;box-shadow:0 2px 8px rgba(15,21,55,.18);transition:transform .35s cubic-bezier(.3,.9,.3,1.1)}
+.billing{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;margin-top:1.6rem;padding:5px;border-radius:99px;background:var(--seg-bg)}
+.billing .thumb{position:absolute;top:5px;bottom:5px;left:5px;width:calc(50% - 5px);border-radius:99px;background:var(--seg-thumb);box-shadow:0 2px 8px rgba(15,21,55,.18);transition:transform .35s cubic-bezier(.3,.9,.3,1.1)}
 [data-period=annual] .billing .thumb{transform:translateX(100%)}
 .billing button{position:relative;background:transparent;color:var(--muted);border:0;border-radius:99px;padding:.65rem 1.2rem;box-shadow:none;white-space:nowrap}
-.billing button:hover{background:transparent;transform:none;box-shadow:none;color:var(--ink)}
-.billing button[aria-checked=true]{color:var(--ink)}
-.billing em{font-style:normal;font-size:.78rem;margin-left:.35rem;padding:.12rem .5rem;border-radius:99px;background:#D8F5E9;color:#0A6B49}
+.billing button:hover{background:transparent;transform:none;box-shadow:none;color:var(--text)}
+.billing button[aria-checked=true]{color:var(--text)}
+.billing em{font-style:normal;font-size:.78rem;margin-left:.35rem;padding:.12rem .5rem;border-radius:99px;background:var(--ok-bg);color:var(--ok-fg)}
 
-.plans{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;padding-block:1rem 3rem;align-items:stretch}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:1rem;padding-block:1rem 3rem;align-items:stretch}
 .plan{position:relative;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:1.7rem 1.5rem;transition:transform .3s,box-shadow .3s}
 .plan:hover{transform:translateY(-6px);box-shadow:var(--shadow)}
 .plan.popular{border:2px solid var(--violet);box-shadow:0 30px 60px -30px rgba(91,77,245,.55)}
@@ -30,5 +30,4 @@
 
 .compare,.faq{padding-block:2rem 3rem}
 .compare h2,.faq h2{margin-bottom:1.2rem}
-@media(max-width:1000px){.plans{grid-template-columns:1fr 1fr}}
-@media(max-width:600px){.plans{grid-template-columns:1fr}.plan-tagline{min-height:0}}
+@media(max-width:600px){.plan-tagline{min-height:0}}

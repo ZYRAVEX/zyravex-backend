@@ -7,9 +7,9 @@ import { fillCountries, prepareMobile } from "../../../js/services/countries.js"
 import { addPasswordToggle } from "../../../js/components/password-toggle.js";
 
 export async function profile(page) {
-  const me = await api(state.consumerMode ? consumer+"/profile" : "/auth/me");
+  const me = await api(state.isConsumerAccount ? consumer+"/profile" : "/auth/me");
   description(card(page,"Account details"),[["Name",[me.first_name,me.last_name].filter(Boolean).join(" ") || "—"],["Username",me.username],["Email",me.email],["Mobile",me.mobile]]);
-  if (!state.consumerMode) return;
+  if (!state.isConsumerAccount) return;
   const details = el("details",undefined,"card");
   details.append(el("summary","Update details"));
   page.append(details);

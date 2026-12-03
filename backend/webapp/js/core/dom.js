@@ -97,3 +97,44 @@ export function stripEmptyFiles(data) {
   }
   return data;
 }
+
+// A labelled multi-line text box. Returns the <textarea>.
+export function textarea(parent, name, labelText, value = "", rows = 3, required = false) {
+  const label = el("label", labelText);
+  const input = el("textarea");
+  input.name = name;
+  input.rows = rows;
+  input.required = required;
+  input.value = value ?? "";
+  label.append(input);
+  parent.append(label);
+  return input;
+}
+
+// A labelled checkbox. Read it from FormData with `data.get(name) !== null`.
+export function checkbox(parent, name, labelText, checked = false) {
+  const label = el("label", undefined, "check");
+  const input = el("input");
+  input.type = "checkbox";
+  input.name = name;
+  input.checked = checked;
+  label.append(input, document.createTextNode(" " + labelText));
+  parent.append(label);
+  return input;
+}
+
+// Segmented switch between sections of a page. items: [[key, label], ...]
+export function segmented(parent, items, active, onPick) {
+  const bar = el("div", undefined, "segmented");
+  bar.setAttribute("role", "tablist");
+  for (const [key, text] of items) {
+    const button = el("button", text, "quiet");
+    button.type = "button";
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", String(key === active));
+    button.addEventListener("click", () => onPick(key));
+    bar.append(button);
+  }
+  parent.append(bar);
+  return bar;
+}

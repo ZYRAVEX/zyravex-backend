@@ -1,9 +1,13 @@
-// Dashboard shell: sidebar, view switching and which tabs each role can see.
-// To add a tab: create views/<name>.js, import it here, add it to `pages` and links().
-import { state, allowed, sysAdmin } from "../../js/core/state.js";
+// Dashboard shell: sidebar + view switching.
+// WHICH tabs a person sees is decided by the server (/workspace/manifest), never here.
+// To add a tab: create views/<name>.js, import it, add it to `views`, and add the key to
+// TAB_LABELS / ADMIN_TABS (or a task's `view`) in backend/api/tasks.py.
+import { state } from "../../js/core/state.js";
 import { el, action, empty } from "../../js/core/dom.js";
+import { outageCard } from "../../js/components/outage.js";
 import { markRoute, loadCss } from "../../js/core/router.js";
 import { overview } from "./views/overview.js";
+import { work } from "./views/work.js";
 import { cameras } from "./views/cameras.js";
 import { ownedDevices } from "./views/devices.js";
 import { health } from "./views/health.js";
@@ -14,36 +18,26 @@ import { fleet } from "./views/fleet.js";
 import { server } from "./views/server.js";
 import { users } from "./views/users.js";
 import { roles } from "./views/roles.js";
+import { tasks } from "./views/tasks.js";
+import { plans } from "./views/plans.js";
+import { subs } from "./views/subs.js";
+import { database } from "./views/database.js";
+import { terminal } from "./views/terminal.js";
+import { maintenance } from "./views/maintenance.js";
 import { tickets } from "./views/support.js";
 import { catalog } from "./views/catalog.js";
 
 export const styles = new URL("./dashboard.css", import.meta.url).href;
 
-const pages = {
-  overview: ["Overview", overview],
-  cameras: ["Live cameras", cameras],
-  devices: ["My devices", ownedDevices],
-  health: ["Device health", health],
-  subscriptions: ["Subscriptions", subscriptions],
-  recordings: ["Recordings", recordings],
-  profile: ["My profile", profile],
-  fleet: ["Device operations", fleet],
-  server: ["Server health", server],
-  users: ["Users", users],
-  roles: ["Roles", roles],
-  support: ["Support", tickets],
-  catalog: ["Product catalog", catalog],
+// view key -> render function. A tab from the server whose key isn't here is ignored.
+const views = {
+  overview, work, cameras, devices: ownedDevices, health, subscriptions, recordings, profile,
+  fleet, server, users, roles, tasks, plans, subs, maintenance, database, logs: terminal,
+  support: tickets, catalog,
 };
 
-function links() {
-  const tabs = ["overview"];
-  if (state.consumerMode) tabs.push("cameras", "devices", "health", "subscriptions", "recordings");
-  tabs.push("profile");
-  if (["device.register", "device.test", "catalog.edit", "catalog.publish"].some(allowed)) tabs.push("fleet");
-  if (sysAdmin()) tabs.push("health", "server", "users", "roles");
-  if (state.consumerMode || state.support || sysAdmin()) tabs.push("support");
-  return [...tabs, "catalog"];
-}
+const MODE_LABELS = { admin: "Admin dashboard", consumer: "My workspace", staff: "Work dashboard" };
+const knownTabs = () => state.tabs.filter(tab => views[tab.key]);
 
 function shell() {
   const workspace = document.getElementById("workspace");
@@ -61,21 +55,47 @@ function shell() {
   workspace.append(aside, content);
 }
 
-export function buildNavigation() {
+function paintBadge(button, count) {
+  button.querySelector(".badge")?.remove();
+  if (count > 0) button.append(el("span", String(count), "badge"));
+}
+
+// Build (or refresh) the sidebar from state.tabs. With { badgesOnly } only counts update.
+export function buildNavigation({ badgesOnly = false } = {}) {
+  if (!state.account) return;
   loadCss(styles);
   shell();
+  const tabs = knownTabs();
+  if (badgesOnly) {
+    for (const tab of tabs) {
+      const button = document.querySelector(`#navigation button[data-view="${tab.key}"]`);
+      if (button) paintBadge(button, tab.badge || 0);
+    }
+    return;
+  }
   const account = state.account;
-  document.getElementById("identity").textContent = account.username || account.email || "Signed in";
+  const roleNames = (state.manifest?.roles || []).map(r => r.name);
+  document.getElementById("identity").textContent =
+    (account.display_name || account.username || account.email || "Signed in") + (roleNames.length ? " · " + roleNames.join(", ") : "");
+  const roles = state.manifest?.roles || [];
   document.getElementById("workspace-label").textContent =
-    sysAdmin() ? "Admin dashboard" : state.consumerMode ? "My workspace" : "Operations";
-  state.navItems = links().map(view => [view, pages[view][0]]);
-  document.getElementById("navigation").replaceChildren(...links().map(view => {
-    const button = action(pages[view][0], () => navigate(view));
-    button.dataset.view = view;
-    return button;
-  }));
+    state.mode === "staff" && roles.length === 1 ? roles[0].name + " dashboard" : MODE_LABELS[state.mode] || "Workspace";
+  state.navItems = tabs.map(tab => [tab.key, tab.label]);
+  const nodes = [];
+  let group = "";
+  for (const tab of tabs) {
+    if (tab.group && tab.group !== group) nodes.push(el("div", tab.group, "nav-group"));
+    if (tab.group !== undefined) group = tab.group;
+    const button = action(tab.label, () => navigate(tab.key));
+    button.dataset.view = tab.key;
+    if (tab.key === state.current) button.setAttribute("aria-current", "page");
+    paintBadge(button, tab.badge || 0);
+    nodes.push(button);
+  }
+  document.getElementById("navigation").replaceChildren(...nodes);
   state.navigate = navigate;
 }
+state.rebuildNavigation = buildNavigation;
 
 export function openDashboard() {
   if (!state.account) return;
@@ -87,6 +107,7 @@ export function openDashboard() {
 }
 
 export async function navigate(view) {
+  if (!views[view] || !state.tabs.some(tab => tab.key === view)) view = "overview";
   state.release();
   state.release = () => {};
   state.current = view;
@@ -95,13 +116,18 @@ export async function navigate(view) {
     if (button.dataset.view === view) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
+  const label = state.tabs.find(tab => tab.key === view)?.label || view;
   const page = el("div", undefined, "view");
-  page.append(el("h1", pages[view][0]));
+  page.append(el("h1", label));
   const loading = el("p", "Loading…", "loading");
   page.append(loading);
-  const content = document.getElementById("content");
-  content.replaceChildren(page);
-  try { await pages[view][1](page); }
-  catch (error) { if (stamp === state.revision) empty(page, error.message); }
+  document.getElementById("content").replaceChildren(page);
+  try { await views[view](page); }
+  catch (error) {
+    if (stamp !== state.revision) return;
+    if (error.kind === "outage") page.append(outageCard(() => navigate(view)));
+    else if (error.kind !== "maintenance") empty(page, error.message);
+  }
   finally { loading.remove(); }
 }
+

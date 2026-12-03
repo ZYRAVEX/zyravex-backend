@@ -9,7 +9,7 @@
 
 .list{display:grid;gap:.6rem;margin-bottom:1rem}
 .list-item{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);transition:border-color .2s,box-shadow .2s}
-.list-item:hover{border-color:#cdc8ff}
+.list-item:hover{border-color:var(--accent-line)}
 .list-item[open]{border-color:var(--violet);box-shadow:var(--shadow)}
 .list-item>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto 1.2rem;gap:.9rem;align-items:center;padding:.8rem 1rem;cursor:pointer;list-style:none;font-weight:400}
 .list-item>summary::-webkit-details-marker{display:none}
@@ -43,3 +43,14 @@
   .member-row{grid-template-columns:auto minmax(0,1fr) auto}
   .member-row .tag{display:none}
 }
+
+/* search bar + pager */
+.search-bar{display:flex;gap:.5rem;margin-bottom:.8rem}
+.search-bar input{flex:1;min-width:0;margin:0;font-size:1.02rem;padding:.8rem 1rem}
+.search-bar button{padding-inline:1.4rem}
+.pager{display:flex;gap:1rem;align-items:center;justify-content:center;margin:1rem 0 2rem}
+.pager .count{margin:0}
+@media(max-width:560px){.search-bar{flex-wrap:wrap}.search-bar input{flex-basis:100%}.search-bar button{flex:1}}
+.field-grid .check{grid-column:1/-1}
+.field-grid>label:has(select[name=dashboard_mode]),.field-grid>.hint-text{grid-column:1/-1}
+.field-grid>.hint-text{margin:.4rem 0 .2rem;font-weight:600;color:var(--text)}

@@ -9,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from backend.database.init_db import DB_PATH
 from backend.schemas.auth import LoginRequest, LoginResponse
+from backend.services.settings import maintenance_state
 from backend.services.auth import (
     SESSION_LIFETIME,
     get_session_user,
@@ -135,6 +136,13 @@ def login_route(body: LoginRequest, response: Response, request: Request) -> Log
         except HTTPException:
             revoke_session(token)
             raise
+        # During maintenance only administrators may sign in.
+        if user["role"] != "superadmin" and maintenance_state(fresh=True)["enabled"]:
+            revoke_session(token)
+            raise HTTPException(
+                status_code=403,
+                detail="Zyravex is in maintenance. Only administrators can sign in right now.",
+            )
     except HTTPException as exc:
         exc.headers = {**(exc.headers or {}), "Set-Cookie": response.headers["set-cookie"]}
         raise

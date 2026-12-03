@@ -6,7 +6,8 @@
   --ink:#0F1537;        /* midnight: dark sections, sidebar */
   --ink-2:#181F52;
   --violet:#5B4DF5;     /* primary action */
-  --violet-d:#4538D8;
+  --violet-d:#4538D8;   /* violet used for TEXT and links */
+  --violet-hover:#4538D8; /* violet used for button hover backgrounds */
   --violet-l:#ECEAFF;
   --cyan:#2DE3F0;       /* AI detection colour (on dark) */
   --amber:#FFB020;      /* alerts, packages */
@@ -24,7 +25,49 @@
   --font-body:"Figtree","Segoe UI",system-ui,-apple-system,sans-serif;
   --max:1200px;
   --header-h:68px;
+  /* semantic colours: these are what change between light and dark */
+  --header-bg:rgba(255,255,255,.86);
+  --field-bg:#FFFFFF;
+  --field-line:#CFD3E8;
+  --quiet-bg:#FFFFFF;
+  --accent-line:#CDC8FF;
+  --empty-bg:rgba(255,255,255,.6);
+  --empty-line:#C9CDE6;
+  --img-bg:linear-gradient(160deg,#F1F2FB,#E5E7F6);
+  --seg-bg:#E7E9F6;
+  --seg-thumb:#FFFFFF;
+  --dash:#9AA0C2;
+  --ok-bg:#DDF6EC;   --ok-fg:#0A6B49;
+  --bad-bg:#FDE5E7;  --bad-fg:#A3212E;
+  --warn-bg:#FFF1D1; --warn-fg:#8A5A00;
   color-scheme:light;
+}
+
+/* Dark theme. The switch sets data-theme="dark" on <html> (see js/services/theme.js). */
+:root[data-theme="dark"]{
+  --bg:#0A0F2C;
+  --panel:#131A44;
+  --text:#ECEEFF;
+  --muted:#A9B0DC;
+  --line:#27306A;
+  --violet-l:rgba(120,108,255,.2);
+  --violet-d:#A9A3FF;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 14px 34px -16px rgba(0,0,0,.75);
+  --header-bg:rgba(10,15,44,.86);
+  --field-bg:#0D1336;
+  --field-line:#37428A;
+  --quiet-bg:#1A2257;
+  --accent-line:#4F48BE;
+  --empty-bg:rgba(255,255,255,.03);
+  --empty-line:#37428A;
+  --img-bg:linear-gradient(160deg,#1A2257,#10163F);
+  --seg-bg:#0D1336;
+  --seg-thumb:#2A3470;
+  --dash:#5A649C;
+  --ok-bg:rgba(14,159,110,.22);   --ok-fg:#5BE0B0;
+  --bad-bg:rgba(217,54,69,.24);   --bad-fg:#FF8F9A;
+  --warn-bg:rgba(255,176,32,.2);  --warn-fg:#FFC95E;
+  color-scheme:dark;
 }
 /* Any element with .on-dark flips text and border colours for dark backgrounds. */
 .on-dark{background:var(--ink);--text:#F1F2FF;--muted:#B4BAE6;--line:rgba(255,255,255,.16);color:var(--text)}

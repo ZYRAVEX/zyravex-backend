@@ -7,8 +7,13 @@ import { initNavbar } from "./components/navbar.js";
 import { initFooter } from "./components/footer.js";
 import { initInstallState, syncInstallUi } from "./services/install-state.js";
 import { handleSocialReturn } from "./services/session.js";
+import { initTheme } from "./services/theme.js";
+import { initStatus, bootStatus } from "./services/maintenance.js";
+import { startLive } from "./services/live.js";
 
+initTheme();
 initInstallState();
+initStatus();
 initNavbar();
 initFooter(state);
 syncInstallUi();
@@ -30,8 +35,13 @@ addEventListener("hashchange", () => {
 });
 addEventListener("pagehide", () => state.release());
 
-const initial = location.hash.slice(1);
-openPublic(publicRoutes.includes(initial) ? initial : "home");
-handleSocialReturn();
+// Learn whether the site is in maintenance (or unreachable) BEFORE drawing the first page.
+(async () => {
+  await bootStatus();
+  const initial = location.hash.slice(1);
+  await openPublic(publicRoutes.includes(initial) ? initial : "home");
+  handleSocialReturn();
+  startLive();
+})();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});

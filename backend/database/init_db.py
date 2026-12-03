@@ -1,8 +1,14 @@
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent / "data" / "zyravex.sqlite3"
+# ZYRAVEX_DB_PATH lets tests and staging point at another database file.
+DB_PATH = (
+    Path(os.environ["ZYRAVEX_DB_PATH"]).resolve()
+    if os.environ.get("ZYRAVEX_DB_PATH")
+    else Path(__file__).resolve().parent / "data" / "zyravex.sqlite3"
+)
 
 
 def initialize_database() -> None:

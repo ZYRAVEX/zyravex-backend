@@ -16,13 +16,16 @@ const setPendingPlan = value => { try { sessionStorage.setItem(KEY, JSON.stringi
 
 export const planSubject = ({ name, period }) => `Plan request: ${name} (${period})`;
 
+// `plan` is a plan from GET /plans. Free = price 0; custom = no price. Both come from the
+// admin-edited data, not from hard-coded plan names.
 export async function choosePlan(plan, period) {
-  const selection = { id: plan.id, name: plan.name, period };
-  if (plan.id === "free") {
+  const isFree = plan.monthly_minor === 0;
+  const isCustom = plan.monthly_minor == null;
+  const selection = { id: plan.slug, name: plan.name, period: isCustom ? "custom" : period };
+  if (isFree) {
     clearPendingPlan();
     return go(state.account ? "dashboard" : "signup", { push: true });
   }
-  if (plan.id === "business") selection.period = "custom";
   setPendingPlan(selection);
   if (!state.account) {
     notify("Create a free account to continue with " + plan.name + ".");

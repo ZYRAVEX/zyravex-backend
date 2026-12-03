@@ -4,6 +4,7 @@ import { html } from "../core/dom.js";
 import { openInstallDialog } from "./install-dialog.js";
 import { signOut } from "../services/session.js";
 import { syncInstallUi, onInstallChange } from "../services/install-state.js";
+import { currentTheme, toggleTheme } from "../services/theme.js";
 
 const markup = `
 <div class="nav-inner">
@@ -23,6 +24,7 @@ const markup = `
       <button id="logout" type="button" class="quiet sm" hidden>Sign out</button>
     </div>
   </nav>
+  <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode">${icon("moon", 20)}${icon("sun", 20)}</button>
 </div>`;
 
 export function initNavbar() {
@@ -41,6 +43,18 @@ export function initNavbar() {
     logout.disabled = true;
     try { await signOut(); } finally { logout.disabled = false; }
   });
+  const themeButton = header.querySelector("#theme-toggle");
+  themeButton.querySelector(".icon:nth-of-type(1)").classList.add("moon");
+  themeButton.querySelector(".icon:nth-of-type(2)").classList.add("sun");
+  const syncTheme = () => {
+    const dark = currentTheme() === "dark";
+    themeButton.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    themeButton.setAttribute("aria-pressed", String(dark));
+    themeButton.title = dark ? "Light mode" : "Dark mode";
+  };
+  themeButton.addEventListener("click", toggleTheme);
+  addEventListener("zyravex:theme", syncTheme);
+  syncTheme();
   addEventListener("keydown", e => { if (e.key === "Escape") setOpen(false); });
   addEventListener("scroll", () => header.classList.toggle("scrolled", scrollY > 8), { passive: true });
 

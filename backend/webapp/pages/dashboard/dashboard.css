@@ -22,3 +22,11 @@
   #navigation button{white-space:nowrap}
   #navigation button[aria-current=page]::before{display:none}
 }
+
+/* count bubble on a sidebar tab (e.g. open work) */
+.badge{margin-left:auto;min-width:1.4rem;padding:.05rem .45rem;border-radius:99px;background:var(--amber);color:#2B1B00;font:700 .75rem/1.5 var(--font-body);text-align:center}
+
+/* small headings that group the admin tabs */
+.nav-group{margin:1rem .6rem .25rem;font:700 .7rem var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:#7F88C4}
+.nav-group:first-child{margin-top:0}
+@media(max-width:860px){.nav-group{display:none}}

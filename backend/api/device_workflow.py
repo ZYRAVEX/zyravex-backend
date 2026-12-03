@@ -16,8 +16,13 @@ from backend.database.init_db import DB_PATH
 
 router = APIRouter(tags=["Device Workflow"])
 SignedIn = Annotated[dict, Depends(current_user)]
-Permission = Literal["device.register", "device.test", "catalog.publish", "catalog.edit", "support.handle", "security.unlock"]
-PERMISSIONS = ("device.register", "device.test", "catalog.publish", "catalog.edit", "support.handle", "security.unlock")
+# Built-in permissions are backed by code. Admins can add more "tasks" in the
+# task_definitions table (see backend/api/tasks.py); those need no code change.
+PERMISSIONS = ("device.register", "device.test", "catalog.publish", "catalog.edit", "support.handle", "security.unlock",
+               "plans.edit", "subscriptions.manage", "users.view")
+# Only these open the factory device workflow. Custom tasks never do.
+DEVICE_PERMISSIONS = frozenset({"device.register", "device.test", "catalog.publish", "catalog.edit"})
+PermissionKey = Annotated[str, Field(min_length=1, max_length=60, pattern=r"^[a-z][a-z0-9_.]*$")]
 SQLITE_MAX = 2**63 - 1
 RecordId = Annotated[int, Path(ge=1, le=SQLITE_MAX)]
 AdminOnly = [Depends(require_superadmin)]
@@ -29,10 +34,13 @@ class Input(BaseModel):
 
 class Role(Input):
     name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=300)
+    # "extend" adds tools to the customer dashboard; "replace" swaps it for a work dashboard.
+    dashboard_mode: Literal["extend", "replace"] = "extend"
 
 
 class Grants(Input):
-    permissions: set[Permission] = Field(max_length=6)
+    permissions: set[PermissionKey] = Field(max_length=100)
 
 
 class Registration(Input):
@@ -120,12 +128,27 @@ def connection(*, write: bool = False):
             yield db
 
 
+def known_permissions(db: sqlite3.Connection) -> set[str]:
+    """Built-in permissions plus every active task an admin has defined."""
+    keys = set(PERMISSIONS)
+    try:
+        keys |= {row[0] for row in db.execute("SELECT key FROM task_definitions WHERE is_active = 1")}
+    except sqlite3.OperationalError:
+        pass  # platform migration has not run yet
+    return keys
+
+
+def has_device_access(db: sqlite3.Connection, user_id: int) -> bool:
+    return bool(permissions_for(db, user_id) & DEVICE_PERMISSIONS)
+
+
 def permissions_for(db: sqlite3.Connection, user_id: int) -> set[str]:
     user = db.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()
     if user is None:
         return set()
+    known = known_permissions(db)
     if user["role"] == "superadmin":
-        return set(PERMISSIONS)
+        return known
     return {
         row["permission"]
         for row in db.execute("""
@@ -134,7 +157,7 @@ def permissions_for(db: sqlite3.Connection, user_id: int) -> set[str]:
             JOIN workflow_role_permissions AS grants ON grants.role_id = members.role_id
             WHERE members.user_id = ?
         """, (user_id,))
-    }.intersection(PERMISSIONS)
+    }.intersection(known)
 
 
 def require_permission(db, user, permission):
@@ -143,7 +166,9 @@ def require_permission(db, user, permission):
 
 
 def role_record(db, role_id):
-    role = db.execute("SELECT id, name FROM workflow_roles WHERE id = ?", (role_id,)).fetchone()
+    role = db.execute(
+        "SELECT id, name, description, dashboard_mode FROM workflow_roles WHERE id = ?", (role_id,)
+    ).fetchone()
     if role is None:
         raise HTTPException(404, "Role not found.")
     return {
@@ -168,8 +193,12 @@ def capabilities(user: SignedIn):
 @router.get("/admin/workflow-roles", dependencies=AdminOnly)
 def list_roles():
     with connection() as db:
+        tasks = [dict(row) for row in db.execute(
+            "SELECT key, label, description, view, builtin FROM task_definitions WHERE is_active = 1 ORDER BY sort_order, label"
+        )]
         return {
-            "available_permissions": PERMISSIONS,
+            "available_permissions": [task["key"] for task in tasks] or list(PERMISSIONS),
+            "available_tasks": tasks,
             "roles": [
                 role_record(db, row[0])
                 for row in db.execute("SELECT id FROM workflow_roles ORDER BY name")
@@ -181,18 +210,42 @@ def list_roles():
 def create_role(body: Role):
     with connection(write=True) as db:
         role = db.execute("""
-            INSERT INTO workflow_roles(name) VALUES (?)
+            INSERT INTO workflow_roles(name, description, dashboard_mode) VALUES (?, ?, ?)
             ON CONFLICT(name) DO NOTHING RETURNING id
-        """, (body.name,)).fetchone()
+        """, (body.name, body.description, body.dashboard_mode)).fetchone()
         if role is None:
             raise HTTPException(409, "A role with that name exists.")
         return role_record(db, role["id"])
+
+
+@router.put("/admin/workflow-roles/{role_id}", dependencies=AdminOnly)
+def update_role(role_id: RecordId, body: Role):
+    with connection(write=True) as db:
+        role_record(db, role_id)
+        try:
+            db.execute(
+                "UPDATE workflow_roles SET name = ?, description = ?, dashboard_mode = ? WHERE id = ?",
+                (body.name, body.description, body.dashboard_mode, role_id),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(409, "A role with that name exists.") from exc
+        return role_record(db, role_id)
+
+
+@router.delete("/admin/workflow-roles/{role_id}", status_code=204, dependencies=AdminOnly)
+def delete_role(role_id: RecordId):
+    with connection(write=True) as db:
+        role_record(db, role_id)
+        db.execute("DELETE FROM workflow_roles WHERE id = ?", (role_id,))
 
 
 @router.put("/admin/workflow-roles/{role_id}/permissions", dependencies=AdminOnly)
 def set_permissions(role_id: RecordId, body: Grants):
     with connection(write=True) as db:
         role_record(db, role_id)
+        unknown = body.permissions - known_permissions(db)
+        if unknown:
+            raise HTTPException(422, "Unknown task: " + ", ".join(sorted(unknown)))
         db.execute("DELETE FROM workflow_role_permissions WHERE role_id = ?", (role_id,))
         db.executemany(
             "INSERT INTO workflow_role_permissions(role_id, permission) VALUES (?, ?)",
@@ -234,7 +287,7 @@ def device_record(db, device_id):
 def list_devices(user: SignedIn, limit: Annotated[int, Query(ge=1, le=100)] = 25,
                  offset: Annotated[int, Query(ge=0, le=SQLITE_MAX)] = 0):
     with connection() as db:
-        if not (permissions_for(db, user["id"]) - {"support.handle", "security.unlock"}):
+        if not has_device_access(db, user["id"]):
             raise HTTPException(403, "Device workflow access required.")
         return [dict(row) for row in db.execute(
             "SELECT * FROM factory_devices ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset)
@@ -314,7 +367,7 @@ def register_device_with_images(
 @router.get("/device-workflow/devices/{device_id}/images/{kind}")
 def get_device_photo(device_id: RecordId, kind: Literal["pcb", "enclosure", "assembled"], user: SignedIn):
     with connection() as db:
-        if not (permissions_for(db, user["id"]) - {"support.handle", "security.unlock"}):
+        if not has_device_access(db, user["id"]):
             raise HTTPException(403, "Device workflow access required.")
         image = db.execute("""
             SELECT filename, media_type FROM factory_device_image_files
@@ -335,7 +388,7 @@ def get_device_photo(device_id: RecordId, kind: Literal["pcb", "enclosure", "ass
 @router.get("/device-workflow/devices/{device_id}/tests")
 def list_tests(device_id: RecordId, user: SignedIn):
     with connection() as db:
-        if not (permissions_for(db, user["id"]) - {"support.handle", "security.unlock"}):
+        if not has_device_access(db, user["id"]):
             raise HTTPException(403, "Device workflow access required.")
         device_record(db, device_id)
         return [dict(row) for row in db.execute(

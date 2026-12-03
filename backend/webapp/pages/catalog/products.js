@@ -2,6 +2,7 @@ import { el, card, action, description, html } from "../../js/core/dom.js";
 import { api } from "../../js/core/api.js";
 import { money } from "../../js/core/format.js";
 import { comingSoon } from "./coming-soon.js";
+import { outageCard } from "../../js/components/outage.js";
 
 const fallbackImage = new URL("../../assets/img/camera.svg", import.meta.url).href;
 
@@ -42,6 +43,7 @@ export async function renderProducts(container, { compact = false } = {}) {
       holder.append(grid);
       rows.forEach(product => productCard(grid, product));
     } catch (error) {
+      if (error.kind === "outage") { holder.replaceChildren(outageCard(load, "Products can’t load right now. They’ll be back shortly.")); return; }
       const box = html(`<div class="state-box"><h3>We couldn’t load products</h3><p></p></div>`);
       box.querySelector("p").textContent = error.message;
       const retry = action("Try again", load);

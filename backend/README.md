@@ -19,7 +19,15 @@ Zyravex is a responsive Progressive Web App (PWA) served by the Zyravex FastAPI 
 - [Project structure](#project-structure)
 - [Working on the frontend](#working-on-the-frontend)
 - [Accounts and sign-in](#accounts-and-sign-in)
+- [Handing over tasks to roles](#handing-over-tasks-to-roles)
+- [Finding users](#finding-users)
+- [Database browser](#database-browser)
+- [Server terminal](#server-terminal)
 - [Subscription plans](#subscription-plans)
+- [Maintenance mode and outages](#maintenance-mode-and-outages)
+- [Light and dark mode](#light-and-dark-mode)
+- [Database and migrations](#database-and-migrations)
+- [Tests](#tests)
 - [Installing the app](#installing-the-app)
 - [Device health and telemetry](#device-health-and-telemetry)
 - [Product scope](#product-scope)
@@ -42,14 +50,26 @@ Zyravex is a responsive Progressive Web App (PWA) served by the Zyravex FastAPI 
 - Device health reports scoped to the devices the customer owns
 
 **Administration**
-- Manage devices, product publishing and photos, users, roles, subscriptions and tickets
+- Manage devices, product publishing and photos, users, subscriptions and tickets
+- **Users** tab with real search (name, email, username or phone, typed any way) and paging; open a user to see every stored field
+- **Roles** tab: create a role, tick the tasks to hand over, assign people. Their dashboard changes by itself
+- **Task pipeline:** the admin abilities worth delegating (review complaint tickets, add devices, edit plans, manage subscriptions...) are real, enforced permissions. Dashboards are built from them, so no code change is needed
+- **Subscription plans editor** and **Customer subscriptions** (two tabs, so each can be delegated separately)
+- **Database browser:** every table of the SQLite database, readable, searchable and read-only
+- **Server terminal:** the backend log, live
+- **Maintenance mode:** one switch locks the site for everyone except administrators
 - Fleet health, heartbeat token provisioning and server diagnostics
-- Delegated operations views driven by the existing backend grants
+
+**Dashboards that follow the server**
+- A person's tabs come from the server, not the browser. Give someone a role and their open dashboard rebuilds itself within seconds
+- A role can replace the customer dashboard with a work dashboard (for example Manufacturer)
 
 **App experience**
 - Installable on Windows, Android, iOS and macOS
 - App shell opens offline; the download button hides once the app is installed on the device
 - Animated, mobile-first interface that respects reduced-motion settings
+- Light and dark mode (follows the system until you choose)
+- Animated maintenance page, and a "we'll be right back" page if the server stops responding
 
 ---
 
@@ -130,34 +150,43 @@ Frontend settings (brand name, currency, route list) live in `backend/webapp/js/
 
 ## Project structure
 
-All frontend code is plain ES modules. There is no build step.
+This folder is the `backend` package. All frontend code is plain ES modules. There is no build step.
 
 ```
-backend/
-  main.py                   FastAPI app, routers, startup link printing
-  api/webapp.py             Mounts the frontend at /app and adds monitoring routes
-  webapp/
-    index.html              Page shell (header, footer, #landing, #workspace)
-    manifest.webmanifest    PWA manifest
-    sw.js                   Service worker (offline app shell)
-    css/                    tokens, base, components, layout, animations
-    js/
-      main.js               Entry point
-      config.js             Brand, currency, route list
-      core/                 api, state, dom helpers, router, notify, icons, reveal
-      components/           navbar, footer, install dialog, password toggle, social buttons
-      services/             session, subscribe, install-state, countries
-    pages/                  One folder per page: its code and CSS together
-      home/                 index.js, home.css, hero-scene.js
-      pricing/              index.js, pricing.css, plans.js
-      catalog/              index.js, products.js, coming-soon.js, catalog.css
-      signin/  signup/      index.js and CSS
-      _shared/              Auth layout shared by sign in and sign up
-      dashboard/            index.js (sidebar), dashboard.css, shared.js, views/<one file per tab>
-    assets/                 Fonts and images
-    icons/                  App icons
-tools/
-  update_service_worker.py  Rebuilds the offline file list
+main.py                     FastAPI app, middleware, routers, startup link printing
+api/
+  access.py                 requires("plans.edit") style checks for tasks an admin can delegate
+  directory.py              user search (admin, and read-only for the "Look up customers" task)
+  database_browser.py       read-only database browser API (secrets hidden)
+  server_logs.py            the server terminal API
+  maintenance.py            maintenance status, admin switch and the gate that enforces it
+  plans.py                  subscription plans (public list + editor) and customer subscriptions
+  tasks.py                  task catalogue, work items and the workspace manifest
+  device_workflow.py        devices, workflow roles and permissions
+  webapp.py                 mounts the frontend at /app and adds monitoring routes
+services/settings.py        key/value settings with a short cache (maintenance flag)
+services/logbuffer.py       keeps recent log lines in memory for the terminal
+database/
+  migrate_platform.py       creates and seeds settings, plans, tasks and work items
+test/test_platform.py       end-to-end tests for everything above
+tools/update_service_worker.py   rebuilds the offline file list
+webapp/
+  index.html                page shell (header, banner, #landing, #workspace, footer)
+  sw.js  manifest.webmanifest
+  css/                      tokens (colours, dark theme), base, components, layout, animations
+  js/
+    main.js                 entry point
+    config.js               brand, currency, route list
+    core/                   api, state, dom helpers, router, notify, icons, reveal
+    components/             navbar, footer, install dialog, outage card, password toggle, social buttons
+    services/               session, workspace (manifest), live (polling), maintenance, theme,
+                            subscribe, install-state, countries
+  pages/                    ONE FOLDER PER PAGE: its code and its css together
+    home/  pricing/  catalog/  signin/  signup/
+    maintenance/            the maintenance / outage page
+    _shared/                auth layout used by sign in and sign up
+    dashboard/              index.js (sidebar), dashboard.css, shared.js, views/<one file per tab>
+  assets/  icons/           fonts, images, app icons
 ```
 
 ---
@@ -168,17 +197,19 @@ Each concern lives in its own file, so a small change touches one file.
 
 | I want to change... | Edit |
 | --- | --- |
-| Colours, fonts, spacing | `css/tokens.css` |
+| Colours, fonts, spacing, dark theme | `css/tokens.css` |
 | Brand name, currency, routes | `js/config.js` |
 | Home page content | `pages/home/index.js` and `home.css` |
-| Plans, prices, limits, plan FAQ | `pages/pricing/plans.js` |
+| Plans, prices, highlights, comparison table | Admin dashboard ▸ **Subscription plans** (stored in the database) |
+| Questions under the plans | `pages/pricing/faqs.js` |
+| Tab names, which tabs each role sees | `api/tasks.py` (`TAB_LABELS`, tab rules) |
 | "Devices coming soon" copy | `pages/catalog/coming-soon.js` |
 | Navbar or footer | `js/components/navbar.js`, `footer.js` |
 | A dashboard tab | `pages/dashboard/views/<tab>.js` |
 
 **Add a page:** create `pages/<name>/index.js` exporting `render()` and `styles`, then add one line to the route table in `js/core/router.js`.
 
-**Add a dashboard tab:** create `pages/dashboard/views/<name>.js`, import it in `pages/dashboard/index.js`, then add it to `pages` and `links()`.
+**Add a dashboard tab:** create `pages/dashboard/views/<name>.js`, import it in `pages/dashboard/index.js` and add it to `views`. Then decide who gets it on the server: add the key to `TAB_LABELS` and the right tab list in `api/tasks.py` (or point a task's `view` at it).
 
 **After adding, renaming or deleting any frontend file**, rebuild the offline file list so installed apps pick up the change:
 
@@ -212,11 +243,132 @@ A provider signs returning consumers in by the provider's stable subject ID. A n
 
 ---
 
+## Handing over tasks to roles
+
+Nothing about who sees what is hard-coded in the browser. The server builds a **workspace manifest** (`GET /workspace/manifest`) for each person: their mode, their tabs and their tasks. Every task is enforced by the backend, so a role can really do what it was handed, and nothing else.
+
+**The tasks an admin can hand over**
+
+| Task | What the person can do | Tab it opens |
+| --- | --- | --- |
+| Review complaint tickets | Read, answer and resolve support tickets | Complaint tickets |
+| Add devices | Register new devices | Device operations |
+| Test devices | Record pass or fail results | Device operations |
+| Edit the catalogue | Change product details and photos | Device operations |
+| Publish products | Publish tested devices | Device operations |
+| Edit subscription plans | Change plans, prices and the comparison table | Subscription plans |
+| Manage customer subscriptions | Assign, edit or revoke customers' subscriptions | Customer subscriptions |
+| Look up customers | Search customer accounts, read-only (administrators are hidden) | Customer lookup |
+| Unlock accounts | Clear a sign-in lock | Customer lookup |
+
+Always admin-only (not delegable): Roles, Tasks, Maintenance, Database, Server terminal, editing or deactivating users, and server health.
+
+**The flow**
+
+1. **Admin ▸ Roles ▸ Add role.** Name it, choose its dashboard, and tick the tasks to hand over, all in one form.
+   - **Work dashboard** replaces the customer dashboard (cameras, devices, recordings) with a work dashboard: Overview, My work, the tabs their tasks open, and their profile. This is the default, and it is how Manufacturer works.
+   - **Keep the customer dashboard** adds the task tabs on top of it instead.
+2. **Assign people.** From **Admin ▸ Users** (open a person, "Hand over a role") or from the role itself.
+3. **The worker's dashboard changes by itself.** Open dashboards ask the server for their manifest every 5 seconds and when the tab regains focus. The sidebar rebuilds, takes the role's name as its title ("Support reviewer dashboard"), and a notice appears. Add a task to the role and a tab appears; remove it and the tab (and the permission) goes. In testing this takes 2 to 5 seconds.
+4. **Optionally assign work.** **Admin ▸ Tasks ▸ Assigned work** gives a concrete job to a role or one person. It appears on their **My work** tab with a badge.
+
+**Add your own task types** in **Admin ▸ Tasks ▸ Task types**. They appear instantly in the role forms. Custom tasks show up as work for the people who hold them; they cannot open the device tools or any admin API. A new built-in task that controls a real feature needs backend code: add it to `BUILTIN_TASKS` in `database/migrate_platform.py`, protect the endpoint with `requires("your.permission")` from `api/access.py`, and point its `view` at a tab.
+
+---
+
+## Finding users
+
+**Admin ▸ Users** has a search box and a **Search** button (Enter works too). It searches name, username, email and phone number:
+
+- Several words narrow the result: `meera das`.
+- Phone numbers match however they were typed: `+91 98765-00002`, `9876500002` or just `00002`.
+- A plain number also matches the user ID.
+- `%` and `_` are treated as ordinary characters.
+
+Filter by account type or status, page through the results (25 per page), and open any row to see all of its stored data. Search runs on the server, so it stays quick with thousands of users. Workers holding **Look up customers** get the same search, read-only.
+
+---
+
+## Database browser
+
+**Admin ▸ Database** shows the whole SQLite database:
+
+- An overview of every table (rows and columns), with the file size, SQLite version and journal mode.
+- Open a table to read its rows in a clean grid: search every column, sort by clicking a header, change the page size, and open any row to read each field in full.
+- Foreign keys are links: from `workflow_role_members` jump straight to the user it points to. The **Structure** tab lists columns, keys, indexes, "points to" and "used by" relationships, and the original `CREATE TABLE` statement.
+- **Download CSV** exports a table.
+
+It is read-only (a read-only connection, and no write endpoints). Columns holding secrets, such as password and token hashes, are never sent to the browser and are left out of CSV exports. Only administrators can use it.
+
+---
+
+## Server terminal
+
+**Admin ▸ Server terminal** is a live view of the backend log: uvicorn's access and error logs, the app's own log messages and anything it prints. New lines arrive every second or so. Filter by level or text, hide static file requests (on by default), pause, follow or scroll back, copy, or download the lines as a `.log` file.
+
+It is a log viewer only: nothing in it can run a command. Secrets in URLs (`code=`, `token=`, `password=` ...) are replaced with `[redacted]`, and the app's own background polling is not recorded. The last 5000 lines are kept in memory; with several server workers, each worker has its own buffer.
+
+---
+
 ## Subscription plans
 
-The Subscription page lists Free, Plus, Pro and Business with a monthly and annual switch. Plan names, prices and limits in `pages/pricing/plans.js` are placeholders: set them to what you offer. Prices are stored in minor units (`29900` is 299.00) and formatted using the currency in `js/config.js`.
+The Subscription page reads its plans from the database (`GET /plans`). Edit them in **Admin ▸ Subscription plans** (or by anyone holding the *Edit subscription plans* task):
 
-There is no payment gateway yet. Choosing a paid plan asks guests to sign up, then opens a support-ticket request with the plan name prefilled. When checkout exists, replace `showPlanDialog()` in `js/services/subscribe.js`.
+- Name, identifier, tagline and button text
+- Monthly and annual price (leave monthly empty for "Custom"; `0` means free)
+- Highlights shown on the plan card, one per line
+- Comparison table rows, one per line as `Label: value` (use `yes` or `no` for ticks). The table is built from every label you use
+- Display order, a "Most popular" badge (only one plan at a time) and whether the plan is visible
+
+The **Customer subscriptions** tab (also delegable) lists what has been assigned to people. Find a customer by name, email or phone, assign a subscription, edit its plan, period and dates, or revoke it.
+
+Prices are stored in minor units (`29900` is 299.00) and formatted with the currency in `webapp/js/config.js`. The default plans are seeded once; after that the database is the source of truth.
+
+There is no payment gateway yet. Choosing a paid plan asks guests to sign up, then opens a support-ticket request with the plan name prefilled. When checkout exists, replace `showPlanDialog()` in `webapp/js/services/subscribe.js`.
+
+---
+
+## Maintenance mode and outages
+
+**Admin ▸ Maintenance** has one switch. While it is on:
+
+- Every page of the site shows the animated maintenance page, with your message.
+- The only control on that page is **Admin sign in**. Only administrators can sign in; anyone else is refused with a clear message (the backend enforces this, not just the page).
+- People who are already signed in (non-admins) are moved to the maintenance page within seconds.
+- The API answers `503` to everyone except signed-in administrators. The app shell (`/app`), `/health` and `/webapp/status` stay reachable.
+- Administrators see an amber banner with a shortcut back to the switch.
+
+Turn it off and open pages return to the site by themselves.
+
+**If the server stops responding** (crash, deploy, network), visitors see a similar "We can't reach Zyravex" page with a Try again button. It also works after a reload because the app shell is cached, and it returns to the page they were on once the server is back. If only one part fails (for example the plans endpoint), just that part shows a small "taking a break" card.
+
+---
+
+## Light and dark mode
+
+A sun/moon button in the header switches theme. The choice is remembered; until then the system setting is followed. All colours live in `webapp/css/tokens.css` (the `:root[data-theme="dark"]` block holds the dark palette), so changing a colour there changes it everywhere.
+
+---
+
+## Database and migrations
+
+The platform tables (`app_settings`, `subscription_plans`, `task_definitions`, `work_items`, and two new columns on `workflow_roles`) are created **automatically when the API starts**. The migration is additive and safe to repeat, and never overwrites edits an admin made. To run it by hand:
+
+```powershell
+python -m backend.database.migrate_platform
+```
+
+`ZYRAVEX_DB_PATH` points the app at a different database file (useful for tests and staging).
+
+---
+
+## Tests
+
+```powershell
+python -m pytest backend/test/test_platform.py
+```
+
+These run the real app against a temporary copy of your database. They cover live role changes, the Manufacturer dashboard, custom tasks, work items, plan editing and maintenance mode (including the admin-only sign-in).
 
 ---
 
@@ -292,7 +444,7 @@ Reports show the latest snapshot when opened or refreshed. They do not claim tha
 
 1. Create a branch from `main`.
 2. Keep changes focused: one concern per file, one concern per pull request.
-3. Run `python tools/update_service_worker.py` if you added, renamed or removed frontend files.
+3. Run `python tools/update_service_worker.py` if you added, renamed or removed frontend files, and `python -m pytest backend/test/test_platform.py` before opening the pull request.
 4. Open a pull request describing what changed and how you tested it.
 
 ---

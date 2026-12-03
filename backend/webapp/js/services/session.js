@@ -1,8 +1,9 @@
-// Sign in / sign out / restore session. The only place that mutates state.account.
+// Sign in / sign out / restore session. The only place that creates or clears the session.
 import { state } from "../core/state.js";
 import { api } from "../core/api.js";
 import { notify } from "../core/notify.js";
 import { openPublic } from "../core/router.js";
+import { applyManifest } from "./workspace.js";
 import { resumePendingPlan } from "./subscribe.js";
 
 const announce = () => window.dispatchEvent(new Event("zyravex:auth"));
@@ -13,11 +14,16 @@ export function reset() {
   state.revision++;
   state.token = "";
   state.account = undefined;
+  state.manifest = null;
+  state.mode = "";
+  state.tabs = [];
   state.grants = [];
   state.support = false;
   state.consumerMode = false;
+  state.isConsumerAccount = false;
   state.current = "";
   document.getElementById("content")?.replaceChildren();
+  document.getElementById("navigation")?.replaceChildren();
   announce();
   return openPublic("home");
 }
@@ -28,10 +34,17 @@ export async function signIn(body) {
 
 export async function openSession(accessToken) {
   state.token = accessToken;
-  state.account = await api("/auth/me");
-  state.consumerMode = state.account.role === "consumer";
-  state.grants = (await api("/device-workflow/capabilities")).permissions;
-  state.support = (await api("/support/capabilities").catch(() => ({}))).can_handle_support;
+  try {
+    const manifest = await api("/workspace/manifest");
+    if (manifest.maintenance.enabled && manifest.account.role !== "superadmin") {
+      throw new Error("Zyravex is in maintenance. Only administrators can sign in right now.");
+    }
+    applyManifest(manifest);
+  } catch (error) {
+    state.token = "";
+    state.account = undefined;
+    throw error;
+  }
   const dashboard = await import("../../pages/dashboard/index.js");
   dashboard.buildNavigation();
   announce();

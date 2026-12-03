@@ -1,0 +1,54 @@
+/* Shared styles for the work, tasks, plans and maintenance views. */
+.segmented{display:inline-flex;gap:.3rem;padding:.3rem;border-radius:14px;background:var(--seg-bg);margin-bottom:1.1rem;flex-wrap:wrap}
+.segmented button{background:transparent;border:0;color:var(--muted);box-shadow:none;border-radius:10px;padding:.55rem 1rem}
+.segmented button:hover{background:transparent;color:var(--text);transform:none;box-shadow:none}
+.segmented button[aria-selected=true]{background:var(--seg-thumb);color:var(--text);box-shadow:0 2px 8px rgba(15,21,55,.16)}
+
+.view .section-title{font-size:1.25rem;margin:1.6rem 0 .8rem}
+.view .lede{margin-bottom:1.2rem}
+.hint-text{font-size:.92rem;margin-bottom:1rem}
+.hint{display:block;color:var(--muted);font-weight:400;font-size:.82rem;margin:.1rem 0 0 1.5rem}
+.meta-text{color:var(--muted);font-size:.88rem}
+
+/* work cards */
+.work-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:1rem}
+.work-grid .card{margin:0}
+.work-card{display:flex;flex-direction:column;gap:.5rem;border-left:4px solid var(--amber)}
+.work-card[data-status=in_progress]{border-left-color:var(--violet)}
+.work-card[data-status=done]{border-left-color:#0E9F6E;opacity:.85}
+.work-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.8rem}
+.work-head h3{margin:0}
+.work-meta{display:flex;flex-wrap:wrap;gap:.5rem .8rem;align-items:center}
+.work-desc{margin:0;color:var(--text)}
+.done-box{margin-top:1.4rem}
+.done-box>summary{cursor:pointer;font-weight:600;margin-bottom:.8rem}
+.work-card:not(.card .card){margin-bottom:1rem}
+
+/* forms in lists */
+.item-body.one-col{grid-template-columns:1fr}
+.flags{grid-column:1/-1;display:flex;gap:1.4rem;flex-wrap:wrap}
+.check{display:flex;align-items:center;gap:.2rem;flex-wrap:wrap;margin-bottom:.5rem}
+.check input{margin:0 .3rem 0 0}
+.field-grid textarea{resize:vertical;min-height:3rem}
+.field-grid>label:has(textarea){grid-column:1/-1}
+.plain-list{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);display:grid;gap:.4rem}
+.role-row{grid-template-columns:auto minmax(0,1fr) auto auto}
+
+/* maintenance */
+.maint-status{display:flex;gap:1.2rem;align-items:center}
+.maint-status h3{margin-bottom:.2rem}
+.maint-status p{margin:0}
+.status-orb{flex:none;width:1.5rem;height:1.5rem;border-radius:50%;background:#0E9F6E;box-shadow:0 0 0 0 rgba(14,159,110,.5);animation:orb 2s ease-out infinite}
+.maint-status[data-on=true]{border-color:var(--amber)}
+.maint-status[data-on=true] .status-orb{background:var(--amber);box-shadow:0 0 0 0 rgba(255,176,32,.55)}
+.danger-solid{background:#C62E3C}
+.danger-solid:hover{background:#A82330;box-shadow:0 10px 22px -10px rgba(198,46,60,.8)}
+@keyframes orb{to{box-shadow:0 0 0 16px rgba(14,159,110,0)}}
+.maint-status[data-on=true] .status-orb{animation-name:orb-amber}
+@keyframes orb-amber{to{box-shadow:0 0 0 16px rgba(255,176,32,0)}}
+
+/* customer finder (assign subscription) */
+.finder{grid-column:1/-1;position:relative}
+.finder-results{display:grid;gap:.3rem;margin-top:-.4rem;margin-bottom:.6rem}
+.finder-item{display:flex;flex-direction:column;align-items:flex-start;gap:0;text-align:left;font-weight:400;padding:.5rem .8rem}
+.finder-item small{color:var(--muted)}
