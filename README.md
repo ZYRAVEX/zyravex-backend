@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="webapp/icons/icon-512.png" alt="Zyravex logo" width="120" height="120">
+<img src="./backend/webapp/icons/icon-512.png" alt="Zyravex logo" width="120" height="120">
 
 # Zyravex
 
@@ -27,9 +27,9 @@ Detection, alerts, clips and device health in one installable web app.
 
 <br>
 
-![Zyravex website preview](docs/preview.png)
+![Zyravex website preview](./backend/docs/preview.png.png)
 
-<sub>Add your preview image at <code>docs/preview.png</code>, or change the path above.</sub>
+
 
 </div>
 
@@ -624,7 +624,7 @@ Add your license here (for example MIT, or "All rights reserved" for proprietary
 
 <div align="center">
 
-<img src="webapp/icons/icon-192.png" alt="Zyravex" width="48" height="48">
+<img src="./backend/webapp/icons/icon-512.png" alt="Zyravex" width="48" height="48">
 
 **Zyravex** · Cameras that understand what they see.
 
